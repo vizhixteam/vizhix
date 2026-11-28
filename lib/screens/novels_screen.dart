@@ -133,7 +133,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
           final story = stories[index];
           return _buildNovelCard(
             title: story.title,
-            subtitle: '${story.genre} • ${story.chapterText}',
+            subtitle: '${story.genre1} • ${story.genre2}',
             imagePath: story.coverPath,
             tagLabel: tagLabel,
           );
