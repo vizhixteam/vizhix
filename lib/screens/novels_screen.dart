@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import '../models/story_model.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_colors.dart';
 
@@ -27,6 +27,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
     'Fantasy',
     'Romance',
     'Sci-Fi',
+    'Adventure',
     'Thriller',
     'Action',
     'Comedy',
@@ -58,15 +59,15 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
           // Section 1: Newly Released
           _buildSectionHeader('Newly Released'),
-          _buildStoryRow(itemCount: 10, tagLabel: 'NEW'),
+          _buildStoryRow(stories: dummyNovels, tagLabel: 'NEW'),
 
           // Section 2: Trending
           _buildSectionHeader('Trending'),
-          _buildStoryRow(itemCount: 10),
+          _buildStoryRow(stories: dummyNovels, tagLabel: 'TRENDING'),
 
           // Section 3: Popular
           _buildSectionHeader('Popular'),
-          _buildStoryRow(itemCount: 10),
+          _buildStoryRow(stories: dummyNovels, tagLabel: 'POPULAR'),
 
           const SizedBox(height: 16),
           _buildBannerAdPlaceholder(),
@@ -85,19 +86,19 @@ class _NovelsScreenState extends State<NovelsScreen> {
               },
             ),
           ),
-          _buildStoryRow(itemCount: 4, bottomPadding: 16),
-          _buildStoryRow(itemCount: 4, bottomPadding: 16),
-          _buildStoryRow(itemCount: 4, bottomPadding: 16),
+          _buildStoryRow(stories: dummyNovels, bottomPadding: 16),
+          _buildStoryRow(stories: dummyNovels, bottomPadding: 16),
+          _buildStoryRow(stories: dummyNovels, bottomPadding: 16),
 
           const SizedBox(height: 16),
           _buildBannerAdPlaceholder(),
 
           // Section 5: You May Also Like
           _buildSectionHeader('You May Also Like'),
-          _buildStoryRow(itemCount: 10, bottomPadding: 16),
-          _buildStoryRow(itemCount: 10, bottomPadding: 16),
-          _buildStoryRow(itemCount: 10, bottomPadding: 16),
-          _buildStoryRow(itemCount: 10),
+          _buildStoryRow(stories: dummyNovels, bottomPadding: 16),
+          _buildStoryRow(stories: dummyNovels, bottomPadding: 16),
+          _buildStoryRow(stories: dummyNovels, bottomPadding: 16),
+          _buildStoryRow(stories: dummyNovels),
 
           const SizedBox(height: 16),
           _buildBannerAdPlaceholder(),
@@ -117,7 +118,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
   }
 
   Widget _buildStoryRow({
-    required int itemCount,
+    required List<Story> stories,
     double bottomPadding = 0,
     String? tagLabel,
   }) {
@@ -127,12 +128,13 @@ class _NovelsScreenState extends State<NovelsScreen> {
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.only(left: 8, right: 8, bottom: bottomPadding),
-        itemCount: itemCount,
+        itemCount: stories.length,
         itemBuilder: (context, index) {
+          final story = stories[index];
           return _buildNovelCard(
-            title: 'Shadow Sovereign ${(index + 1) * 12}',
-            subtitle: 'Fantasy • Chapter ${(index + 1) * 12}',
-            imagePath: 'assets/images/Novel_covers/thefellowshipofring.jpg',
+            title: story.title,
+            subtitle: '${story.genre} • ${story.chapterText}',
+            imagePath: story.coverPath,
             tagLabel: tagLabel,
           );
         },
@@ -162,7 +164,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                   height: 175,
                   color: AppColors.surface,
                   child: imagePath != null
-                      ? Image.asset(imagePath, fit: BoxFit.cover,)
+                      ? Image.asset(imagePath, fit: BoxFit.cover,cacheWidth: 360,)
                       : null,
                 ),
                 // Optional Amber Badge in top-left corner
