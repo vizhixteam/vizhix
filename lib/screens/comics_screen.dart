@@ -17,8 +17,10 @@ class _ComicsScreenState extends State<ComicsScreen> {
     'All',
     'Manga',
     'Manhwa',
-    'Comics',
-    'Webtoons',
+    'Webtoon',
+    'Western Comics',
+    'ChithiraKathai '
+    
   ];
   final List<String> _categories = [
     'All',
@@ -311,16 +313,7 @@ class _ComicsScreenState extends State<ComicsScreen> {
             ),
           ),
           SizedBox(height: 16, width: 32),
-          SizedBox(
-            height: 90, // Standard small banner height
-            width: double.infinity,
-            child: Center(
-              child: Text(
-                'Banner Ad Placeholder',
-                style: TextStyle(color: AppColors.secondaryText),
-              ),
-            ),
-          ),
+         
         ],
       ),
     );

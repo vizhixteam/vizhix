@@ -337,16 +337,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(height: 16, width: 32),
-          const SizedBox(
-            height: 90, // Standard small banner height
-            width: double.infinity,
-            child: Center(
-              child: Text(
-                'Banner Ad Placeholder',
-                style: TextStyle(color: AppColors.secondaryText),
-              ),
-            ),
-          ),
+          
         ],
       ),
     );
