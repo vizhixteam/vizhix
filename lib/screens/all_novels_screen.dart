@@ -38,9 +38,10 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
   @override
   Widget build(BuildContext context) {
     // Shows ALL matching novels (no 15-item cap here!)
-    final filteredNovels = _selectedCategory == 'All'
+    final filteredNovels = (_selectedCategory == 'All'
         ? dummyNovels
-        : dummyNovels.where((s) => s.genre == _selectedCategory).toList();
+        : dummyNovels.where((s) => s.genre == _selectedCategory).toList())
+      ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
     return Scaffold(
       appBar: AppBar(

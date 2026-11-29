@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/story_model.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_colors.dart';
 
@@ -23,12 +24,51 @@ class _HomeScreenState extends State<HomeScreen> {
     'Action',
     'Comedy',
     'Sci-Fi',
+    'Adventure',
     'Thriller',
     'Horror',
+    'Slice of Life',
+    'Historical',
   ];
 
   @override
   Widget build(BuildContext context) {
+    // 1. Combine Novels & Comics into one master list
+    final List<Story> allStories = [...dummyNovels, ...dummyComics];
+
+    // 2. Filter by top pill: 'All', 'Novels' (!isComic), or 'Comics' (isComic)
+    final List<Story> typeFilteredStories = _selectedBookType == 'All'
+        ? allStories
+        : _selectedBookType == 'Novels'
+        ? allStories.where((s) => !s.isComic).toList()
+        : allStories.where((s) => s.isComic).toList();
+
+    // 3. Sort sections automatically
+    final newlyReleasedStories = [...typeFilteredStories]
+      ..sort(
+        (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
+          a.createdAt ?? DateTime(2000),
+        ),
+      );
+
+    final trendingStories = [...typeFilteredStories]
+      ..sort((a, b) => b.weeklyReads.compareTo(a.weeklyReads));
+
+    final popularStories = [...typeFilteredStories]
+      ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+
+    // 4. Filter by Category and sort by Most Popular (totalReads) first
+    final categoryFilteredStories =
+        (_selectedCategory == 'All'
+              ? typeFilteredStories
+              : typeFilteredStories
+                    .where((s) => s.genre == _selectedCategory)
+                    .toList())
+          ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+
+    // Sample items for your horizontal Continue Reading row
+    final continueReadingList = allStories.take(2).toList();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Vizhix', style: AppTextStyles.screenTitle),
@@ -41,7 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: ListView(
         children: [
-          // Continue reading
+          // Continue Reading (Your horizontal 350px card row)
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
@@ -50,22 +90,18 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           SizedBox(
-            height: 201,
+            height: 150,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              itemCount: 2,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 350,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
+              itemCount: continueReadingList.length,
+              itemBuilder: (context, index) {
+                final story = continueReadingList[index];
+                return _buildContinueReadingCard(story);
+              },
             ),
           ),
+
+          // Top Filter Pills: All | Novels | Comics
           SizedBox(
             height: 36,
             child: ListView.builder(
@@ -79,105 +115,24 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Text(
-              'Newly Released',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ),
+          // Section 1: Newly Released (Horizontal Row - max 15)
+          _buildSectionHeader('Newly Released'),
+          _buildStoryRow(stories: newlyReleasedStories),
 
-          SizedBox(
-            height: 180, // Required fixed height for horizontal ListView
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8),
-              itemCount: 10,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
+          // Section 2: Trending (Horizontal Row - max 15)
+          _buildSectionHeader('Trending'),
+          _buildStoryRow(stories: trendingStories),
 
-          // Category 2: Trending
-          const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Text(
-              'Trending',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ),
+          // Section 3: Popular (Horizontal Row - max 15)
+          _buildSectionHeader('Popular'),
+          _buildStoryRow(stories: popularStories),
 
-          SizedBox(
-            height: 180,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8),
-              itemCount: 10,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Category 3: Popular
-          const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Text(
-              'Popular',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ),
-          SizedBox(
-            height: 180,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8),
-              itemCount: 10,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
+          // Banner Ad 1
           const SizedBox(height: 16, width: 32),
-          const SizedBox(
-            height: 90, // Standard small banner height
-            width: double.infinity,
-            child: Center(
-              child: Text(
-                'Banner Ad Placeholder',
-                style: TextStyle(color: AppColors.secondaryText),
-              ),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Text(
-              'Category',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ),
+          _buildBannerAdPlaceholder(),
 
+          // Section 4: Category Filter & 3x3 Grid (max 9)
+          _buildSectionHeader('Category'),
           SizedBox(
             height: 52,
             child: ListView.builder(
@@ -190,155 +145,276 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
           ),
-          SizedBox(
-            height: 196,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8, bottom: 16),
-              itemCount: 8,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 196,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8, bottom: 16),
-              itemCount: 8,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 196,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8, bottom: 16),
-              itemCount: 8,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16, width: 32),
-          const SizedBox(
-            height: 90, // Standard small banner height
-            width: double.infinity,
-            child: Center(
-              child: Text(
-                'Banner Ad Placeholder',
-                style: TextStyle(color: AppColors.secondaryText),
-              ),
-            ),
-          ),
+          _buildStoryGrid(stories: categoryFilteredStories, maxItems: 9),
 
-          const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Text(
-              'You May Also Like',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ),
-
-          SizedBox(
-            height: 196,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8, bottom: 16),
-              itemCount: 10,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 196,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8, bottom: 16),
-              itemCount: 10,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 196,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8, bottom: 16),
-              itemCount: 10,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 180,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 8, right: 8),
-              itemCount: 10,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 120,
-                    color: AppColors.surface, // Placeholder color for the item
-                  ),
-                ),
-              ),
-            ),
-          ),
+          // Banner Ad 2
           const SizedBox(height: 16, width: 32),
-          
+          _buildBannerAdPlaceholder(),
+
+          // Section 5: You May Also Like 3x5 Grid (max 15)
+          _buildSectionHeader('You May Also Like'),
+          _buildStoryGrid(stories: popularStories, maxItems: 15),
+
+          const SizedBox(height: 24),
         ],
+      ),
+    );
+  }
+
+  Widget _buildContinueReadingCard(Story story) {
+    final Color tagColor = story.isComic ? Colors.pinkAccent : Colors.amber;
+    final String tagText = story.isComic ? 'Comic' : 'Novel';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 8, 16),
+      child: Container(
+        width: 350,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                story.coverPath,
+                width: 72,
+                height: 105,
+                fit: BoxFit.cover,
+                cacheWidth: 320,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tagColor,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      tagText,
+                      style: TextStyle(
+                        color: story.isComic ? Colors.white : Colors.black,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    story.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${story.genre} • 65% read',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: 0.65,
+                      minHeight: 5,
+                      backgroundColor: AppColors.elevatedSurface,
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  Widget _buildStoryRow({required List<Story> stories}) {
+    final rowStories = stories.take(15).toList();
+
+    if (rowStories.isEmpty) {
+      return SizedBox(
+        height: 100,
+        child: Center(
+          child: Text(
+            'No stories found for this filter',
+            style: TextStyle(color: AppColors.secondaryText),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 232,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(left: 8, right: 8),
+        itemCount: rowStories.length,
+        itemBuilder: (context, index) {
+          return _buildHomeCard(story: rowStories[index], isGrid: false);
+        },
+      ),
+    );
+  }
+
+  Widget _buildStoryGrid({required List<Story> stories, int maxItems = 9}) {
+    final gridStories = stories.take(maxItems).toList();
+
+    if (gridStories.isEmpty) {
+      return SizedBox(
+        height: 100,
+        child: Center(
+          child: Text(
+            'No stories found for this filter',
+            style: TextStyle(color: AppColors.secondaryText),
+          ),
+        ),
+      );
+    }
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      itemCount: gridStories.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 16,
+        crossAxisSpacing: 12,
+        mainAxisExtent: 232,
+      ),
+      itemBuilder: (context, index) {
+        return _buildHomeCard(story: gridStories[index], isGrid: true);
+      },
+    );
+  }
+
+  Widget _buildHomeCard({required Story story, bool isGrid = false}) {
+    final Color badgeColor = story.isComic ? Colors.pinkAccent : Colors.amber;
+    final String badgeLabel = story.isComic ? 'Comic' : 'Novel';
+    return Container(
+      width: isGrid ? null : 120,
+      margin: isGrid
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                Container(
+                  width: isGrid ? double.infinity : 120,
+                  height: 175,
+                  color: AppColors.surface,
+                  child: Image.asset(
+                    story.coverPath,
+                    fit: BoxFit.cover,
+                    cacheWidth: 360,
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeColor,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      badgeLabel,
+                      style: TextStyle(
+                        color: story.isComic ? Colors.white : Colors.black,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            story.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.bodyText.copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primaryText,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '${story.genre} • ${story.type}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBannerAdPlaceholder() {
+    return const SizedBox(
+      height: 90,
+      width: double.infinity,
+      child: Center(
+        child: Text(
+          'Banner Ad Placeholder',
+          style: TextStyle(color: AppColors.secondaryText),
+        ),
       ),
     );
   }

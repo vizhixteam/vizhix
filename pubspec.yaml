@@ -64,6 +64,7 @@ flutter:
     - assets/images/Novel_covers/
     - assets/images/Manhwa_covers/
     - assets/images/Comic_covers/
+    - assets/images/Chithirakathai_cover/
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

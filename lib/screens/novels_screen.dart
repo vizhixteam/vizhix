@@ -45,11 +45,14 @@ class _NovelsScreenState extends State<NovelsScreen> {
         : dummyNovels.where((s) => s.type == _selectedBookType).toList();
 
     // 2. Filters by both Book type and Category bubble
-    final categoryFilteredNovels = _selectedCategory == 'All'
-        ? typeFilteredNovels
-        : typeFilteredNovels
-              .where((s) => s.genre == _selectedCategory)
-              .toList();
+    final categoryFilteredNovels =
+        (_selectedCategory == 'All'
+              ? typeFilteredNovels
+              : typeFilteredNovels
+                    .where((s) => s.genre == _selectedCategory)
+                    .toList())
+          ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+    
     final newlyReleasedNovels = [...typeFilteredNovels]
       ..sort(
         (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
@@ -278,13 +281,13 @@ class _NovelsScreenState extends State<NovelsScreen> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.amber,
+                        color: AppColors.novels,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         tagLabel,
                         style: const TextStyle(
-                          color: Colors.black,
+                          color: AppColors.black,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
