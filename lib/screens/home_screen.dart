@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/story_model.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_colors.dart';
+import 'story_details_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -335,73 +336,81 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHomeCard({required Story story, bool isGrid = false}) {
     final Color badgeColor = story.isComic ? Colors.pinkAccent : Colors.amber;
     final String badgeLabel = story.isComic ? 'Comic' : 'Novel';
-    return Container(
-      width: isGrid ? null : 120,
-      margin: isGrid
-          ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Stack(
-              children: [
-                Container(
-                  width: isGrid ? double.infinity : 120,
-                  height: 175,
-                  color: AppColors.surface,
-                  child: Image.asset(
-                    story.coverPath,
-                    fit: BoxFit.cover,
-                    cacheWidth: 360,
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story)),
+        );
+      },
+      child: Container(
+        width: isGrid ? null : 120,
+        margin: isGrid
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                children: [
+                  Container(
+                    width: isGrid ? double.infinity : 120,
+                    height: 175,
+                    color: AppColors.surface,
+                    child: Image.asset(
+                      story.coverPath,
+                      fit: BoxFit.cover,
+                      cacheWidth: 360,
+                    ),
                   ),
-                ),
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: badgeColor,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      badgeLabel,
-                      style: TextStyle(
-                        color: story.isComic ? Colors.white : Colors.black,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        badgeLabel,
+                        style: TextStyle(
+                          color: story.isComic ? Colors.white : Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            story.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.bodyText.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primaryText,
-              height: 1.2,
+            const SizedBox(height: 6),
+            Text(
+              story.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyText.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryText,
+                height: 1.2,
+              ),
             ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            '${story.genre} • ${story.type}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
-          ),
-        ],
+            const SizedBox(height: 3),
+            Text(
+              '${story.genre} • ${story.type}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+            ),
+          ],
+        ),
       ),
     );
   }

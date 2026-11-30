@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vizhix/screens/story_details_screen.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
@@ -116,7 +117,13 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
                         ),
                     itemBuilder: (context, index) {
                       final story = filteredNovels[index];
-                      return Column(
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story),
+                          ),
+                          );
+                        },
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           ClipRRect(
@@ -155,6 +162,7 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
                             ),
                           ),
                         ],
+                      ),
                       );
                     },
                   ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vizhix/screens/story_details_screen.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
@@ -22,7 +23,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
     'Fantasy',
     'Romance',
     'Comedy',
-    'Slice of Life'
+    'Slice of Life',
     'Sci-Fi',
     'Horror',
     'Thriller',
@@ -115,7 +116,13 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                         ),
                     itemBuilder: (context, index) {
                       final story = filteredComics[index];
-                      return Column(
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story),
+                          ),
+                          );
+                        },
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           ClipRRect(
@@ -154,6 +161,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                             ),
                           ),
                         ],
+                      ),
                       );
                     },
                   ),

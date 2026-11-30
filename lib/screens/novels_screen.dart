@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vizhix/screens/story_details_screen.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_text_styles.dart';
@@ -189,9 +190,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
         itemBuilder: (context, index) {
           final story = rowStories[index];
           return _buildNovelCard(
-            title: story.title,
-            subtitle: '${story.genre} • ${story.type}',
-            imagePath: story.coverPath,
+            story: story,
             tagLabel: tagLabel,
             isGrid: false,
           );
@@ -229,9 +228,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
       itemBuilder: (context, index) {
         final story = gridStories[index];
         return _buildNovelCard(
-          title: story.title,
-          subtitle: '${story.genre} • ${story.type}',
-          imagePath: story.coverPath,
+          story: story,
           isGrid: true,
         );
       },
@@ -239,13 +236,19 @@ class _NovelsScreenState extends State<NovelsScreen> {
   }
 
   Widget _buildNovelCard({
-    required String title,
-    required String subtitle,
-    String? imagePath,
+    required Story story,
     String? tagLabel,
     bool isGrid = false,
   }) {
-    return Container(
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context, 
+          MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story),
+          ),
+        );
+      }, 
+    child: Container(
       width: isGrid ? null : 120,
       margin: isGrid
           ? EdgeInsets.zero
@@ -262,13 +265,11 @@ class _NovelsScreenState extends State<NovelsScreen> {
                   width: isGrid ? double.infinity : 120,
                   height: 175,
                   color: AppColors.surface,
-                  child: imagePath != null
-                      ? Image.asset(
-                          imagePath,
+                  child: Image.asset(
+                          story.coverPath,
                           fit: BoxFit.cover,
                           cacheWidth: 360,
-                        )
-                      : null,
+                        ),
                 ),
                 // Optional Amber Badge in top-left corner
                 if (tagLabel != null)
@@ -291,6 +292,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
+                      
                       ),
                     ),
                   ),
@@ -302,7 +304,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
           // 2. Story Title Below Card
           Text(
-            title,
+            story.title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.bodyText.copyWith(
@@ -317,13 +319,14 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
           // 3. Genre / Chapter Subtitle
           Text(
-            subtitle,
+            '${story.genre} • ${story.type}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
           ),
         ],
       ),
+    ),
     );
   }
 

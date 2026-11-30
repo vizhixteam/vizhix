@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vizhix/screens/story_details_screen.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_text_styles.dart';
@@ -22,7 +23,7 @@ class _ComicsScreenState extends State<ComicsScreen> {
     'Manhwa',
     'Webtoon',
     'Western Comics',
-    'Chithirakathai',
+    'Indian Comics',
   ];
 
   final List<String> _categories = [
@@ -189,9 +190,7 @@ class _ComicsScreenState extends State<ComicsScreen> {
         itemBuilder: (context, index) {
           final story = rowStories[index];
           return _buildComicCard(
-            title: story.title,
-            subtitle: '${story.genre} • ${story.type}',
-            imagePath: story.coverPath,
+            story: story,
             tagLabel: tagLabel,
             isGrid: false,
           );
@@ -228,101 +227,100 @@ class _ComicsScreenState extends State<ComicsScreen> {
       ),
       itemBuilder: (context, index) {
         final story = gridStories[index];
-        return _buildComicCard(
-          title: story.title,
-          subtitle: '${story.genre} • ${story.type}',
-          imagePath: story.coverPath,
-          isGrid: true,
-        );
+        return _buildComicCard(story: story, isGrid: true);
       },
     );
   }
 
   Widget _buildComicCard({
-    required String title,
-    required String subtitle,
-    String? imagePath,
+    required Story story,
     String? tagLabel,
     bool isGrid = false,
   }) {
-    return Container(
-      width: isGrid ? null : 120,
-      margin: isGrid
-          ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Cover Image Box
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Stack(
-              children: [
-                Container(
-                  width: isGrid ? double.infinity : 120,
-                  height: 175,
-                  color: AppColors.surface,
-                  child: imagePath != null
-                      ? Image.asset(
-                          imagePath,
-                          fit: BoxFit.cover,
-                          cacheWidth: 360,
-                        )
-                      : null,
-                ),
-                // Optional Amber Badge in top-left corner
-                if (tagLabel != null)
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.comics,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        tagLabel,
-                        style: const TextStyle(
-                          color: AppColors.black,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story)),
+        );
+      },
+      child: Container(
+        width: isGrid ? null : 120,
+        margin: isGrid
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 1. Cover Image Box
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                children: [
+                  Container(
+                    width: isGrid ? double.infinity : 120,
+                    height: 175,
+                    color: AppColors.surface,
+                    child: Image.asset(
+                      story.coverPath,
+                      fit: BoxFit.cover,
+                      cacheWidth: 360,
+                    ),
+                  ),
+                  // Optional Amber Badge in top-left corner
+                  if (tagLabel != null)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.comics,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          tagLabel,
+                          style: const TextStyle(
+                            color: AppColors.black,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
 
-          const SizedBox(height: 6),
+            const SizedBox(height: 6),
 
-          // 2. Story Title Below Card
-          Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.bodyText.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primaryText,
-              height: 1.2,
+            // 2. Story Title Below Card
+            Text(
+              story.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyText.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryText,
+                height: 1.2,
+              ),
             ),
-          ),
 
-          const SizedBox(height: 3),
+            const SizedBox(height: 3),
 
-          // 3. Genre / Chapter Subtitle
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
-          ),
-        ],
+            // 3. Genre / Chapter Subtitle
+            Text(
+              '${story.genre} • ${story.type}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+            ),
+          ],
+        ),
       ),
     );
   }

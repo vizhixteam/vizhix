@@ -251,7 +251,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Devi',
-    type: 'Chithirakathai',
+    type: 'Indian Comics',
     genre: 'Sci-Fi',
     coverPath: 'assets/images/Chithirakathai_cover/devi.jpg',
     isComic: true,
@@ -261,7 +261,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Mayavi',
-    type: 'Chithirakathai',
+    type: 'Indian Comics',
     genre: 'Comedy',
     coverPath: 'assets/images/Chithirakathai_cover/mayavi.jpeg',
     isComic: true,
@@ -271,7 +271,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Shiva',
-    type: 'Chithirakathai',
+    type: 'Indian Comics',
     genre: 'Slice of Life',
     coverPath: 'assets/images/Chithirakathai_cover/shiva.jpg',
     isComic: true,
@@ -281,7 +281,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Tex Willer',
-    type: 'Chithirakathai',
+    type: 'Indian Comics',
     genre: 'Thriller',
     coverPath: 'assets/images/Chithirakathai_cover/tex_willer.jpg',
     isComic: true,
