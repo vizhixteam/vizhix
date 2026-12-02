@@ -27,7 +27,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
   final TextEditingController _commentController = TextEditingController();
   bool _isNavigatingNext = false;
-  double _pullUpAmount = 0.0;
 
   final List<Map<String, String>> _sampleComments = [
     {
@@ -36,18 +35,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
       'text': 'That ending twist game me chills!',
     },
   ];
-
-  bool _handleScrollNotification(ScrollNotification notification) {
-    if (notification is ScrollUpdateNotification) {
-      final over =(notification.metrics.pixels - notification.metrics.maxScrollExtent)
-           .clamp(0.0, 100.0);
-      setState(() => _pullUpAmount =over); 
-      if (over >= 65) _goToChapter(widget.chapterNumber + 1);
-    } else if (notification is ScrollEndNotification && _pullUpAmount > 0) {
-      setState(() => _pullUpAmount = 0.0);
-    }
-    return false;
-  }
 
   @override
   void initState() {
@@ -96,18 +83,12 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
       backgroundColor: Colors.black, // Pure black for distraction-free reading
       body: Stack(
         children: [
-          // 1. Tap-to-Toggle Full-Screen Reader Content
-          NotificationListener<ScrollNotification>(
-            onNotification: _handleScrollNotification,
-
-            child: GestureDetector(
-              onTap: () => setState(() => _showOverlay = !_showOverlay),
-              child: widget.isImageChapter
-                  ? _buildImagePageReader(accentColor)
-                  : _buildTextNovelReader(accentColor),
-            ),
+          GestureDetector(
+            onTap: () => setState(() => _showOverlay = !_showOverlay),
+            child: widget.isImageChapter
+                ? _buildImagePageReader(accentColor)
+                : _buildTextNovelReader(accentColor),
           ),
-
           // 2. Floating Top Bar (Slides smoothly in/out)
           AnimatedPositioned(
             duration: const Duration(milliseconds: 220),
@@ -214,8 +195,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                       value: _scrollProgress,
                       minHeight: 3,
                       backgroundColor: Colors.white12,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Colors.purpleAccent,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        accentColor,
                       ),
                     ),
                   ),
@@ -223,6 +204,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+
                       TextButton.icon(
                         onPressed: widget.chapterNumber > 1
                             ? () => _goToChapter(widget.chapterNumber - 1)
@@ -247,7 +229,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                         label: const Text('Next Ep.'),
                         iconAlignment: IconAlignment.end,
                         style: TextButton.styleFrom(
-                          foregroundColor: Colors.purpleAccent,
+                          foregroundColor: accentColor,
                         ),
                       ),
                     ],
@@ -378,12 +360,17 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           const SizedBox(height: 10),
           TextField(
             controller: _commentController,
+            cursorColor: accentColor,
             decoration: InputDecoration(
               hintText: 'Write a comment...',
+              enabledBorder: InputBorder.none,
+              focusedBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: accentColor, width: 2),
+              ),
               suffixIcon: IconButton(
-                icon: const Icon(
+                icon: Icon(
                   Icons.send_rounded,
-                  color: Colors.purpleAccent,
+                  color: accentColor ,
                 ),
                 onPressed: () {
                   if (_commentController.text.trim().isEmpty) return;
@@ -417,31 +404,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
             ),
           ),
           const SizedBox(height: 20),
-
-          // 4. Pull-Up Next Episode Box
-          GestureDetector(
-            onTap: () => _goToChapter(widget.chapterNumber + 1),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.keyboard_double_arrow_up_rounded,
-                    color: Colors.purpleAccent,
-                  ),
-                  Text(
-                    'Pull up for Episode ${widget.chapterNumber + 1}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );
