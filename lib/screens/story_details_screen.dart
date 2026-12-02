@@ -53,7 +53,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                   _isBookmarked
                       ? Icons.bookmark_rounded
                       : Icons.bookmark_border_rounded,
-                  color: _isBookmarked ? Colors.purpleAccent : Colors.white,
+                  color: _isBookmarked ? Colors.white : Colors.white,
                 ),
                 onPressed: () {
                   setState(() => _isBookmarked = !_isBookmarked);
@@ -217,47 +217,39 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Neon Purple Primary CTA Button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.purpleAccent,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: () => _openChapter(1, story.isComic),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 24),
-                      label: const Text(
-                        'Start Reading Ep. 1',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
                   // Expandable Synopsis
                   GestureDetector(
                     onTap: () => setState(
                       () => _isSynopsisExpanded = !_isSynopsisExpanded,
                     ),
                     child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                      padding: const EdgeInsets.all(0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Row(
+                            children: [
+                              Text(
+                                widget.story.isComic
+                                    ? 'Jane Doe'
+                                    : 'John Smith',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+
+                              const SizedBox(width: 2),
+
+                              Icon(
+                                Icons.verified_rounded,
+                                size: 16,
+                                color: badgeColor,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
                           Text(
                             'Step into the world of ${story.title}. Follow unforgettable characters through twists of fate, hidden secrets, and extraordinary adventures across realms where every choice shapes destiny.',
                             maxLines: _isSynopsisExpanded ? 10 : 2,
@@ -269,26 +261,6 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Text(
-                                _isSynopsisExpanded ? 'Show less' : 'More',
-                                style: TextStyle(
-                                  color: badgeColor,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Icon(
-                                _isSynopsisExpanded
-                                    ? Icons.keyboard_arrow_up
-                                    : Icons.keyboard_arrow_down,
-                                size: 16,
-                                color: badgeColor,
-                              ),
-                            ],
-                          ),
                         ],
                       ),
                     ),

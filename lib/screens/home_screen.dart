@@ -246,8 +246,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(width: 12),
             Container(
-              width: 40,
-              height: 40,
+              width: 35,
+              height: 35,
               decoration: const BoxDecoration(
                 color: AppColors.primary,
                 shape: BoxShape.circle,
