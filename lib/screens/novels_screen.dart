@@ -53,7 +53,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
                     .where((s) => s.genre == _selectedCategory)
                     .toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
-    
+
     final newlyReleasedNovels = [...typeFilteredNovels]
       ..sort(
         (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
@@ -227,10 +227,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
       ),
       itemBuilder: (context, index) {
         final story = gridStories[index];
-        return _buildNovelCard(
-          story: story,
-          isGrid: true,
-        );
+        return _buildNovelCard(story: story, isGrid: true);
       },
     );
   }
@@ -243,90 +240,88 @@ class _NovelsScreenState extends State<NovelsScreen> {
     return GestureDetector(
       onTap: () {
         Navigator.push(
-          context, 
-          MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story),
-          ),
+          context,
+          MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story)),
         );
-      }, 
-    child: Container(
-      width: isGrid ? null : 120,
-      margin: isGrid
-          ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Cover Image Box
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Stack(
-              children: [
-                Container(
-                  width: isGrid ? double.infinity : 120,
-                  height: 175,
-                  color: AppColors.surface,
-                  child: Image.asset(
-                          story.coverPath,
-                          fit: BoxFit.cover,
-                          cacheWidth: 360,
-                        ),
-                ),
-                // Optional Amber Badge in top-left corner
-                if (tagLabel != null)
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.novels,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        tagLabel,
-                        style: const TextStyle(
-                          color: AppColors.black,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      
-                      ),
+      },
+      child: Container(
+        width: isGrid ? null : 120,
+        margin: isGrid
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 1. Cover Image Box
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                children: [
+                  Container(
+                    width: isGrid ? double.infinity : 120,
+                    height: 175,
+                    color: AppColors.surface,
+                    child: Image.asset(
+                      story.coverPath,
+                      fit: BoxFit.cover,
+                      cacheWidth: 360,
                     ),
                   ),
-              ],
+                  // Optional Amber Badge in top-left corner
+                  if (tagLabel != null)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.novels,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          tagLabel,
+                          style: const TextStyle(
+                            color: AppColors.black,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
 
-          const SizedBox(height: 6),
+            const SizedBox(height: 6),
 
-          // 2. Story Title Below Card
-          Text(
-            story.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.bodyText.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primaryText,
-              height: 1.2,
+            // 2. Story Title Below Card
+            Text(
+              story.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyText.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryText,
+                height: 1.2,
+              ),
             ),
-          ),
 
-          const SizedBox(height: 3),
+            const SizedBox(height: 3),
 
-          // 3. Genre / Chapter Subtitle
-          Text(
-            '${story.genre} • ${story.type}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
-          ),
-        ],
+            // 3. Genre / Chapter Subtitle
+            Text(
+              '${story.genre} • ${story.type}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+            ),
+          ],
+        ),
       ),
-    ),
     );
   }
 

@@ -39,10 +39,11 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
   @override
   Widget build(BuildContext context) {
     // Shows ALL matching novels (no 15-item cap here!)
-    final filteredNovels = (_selectedCategory == 'All'
-        ? dummyNovels
-        : dummyNovels.where((s) => s.genre == _selectedCategory).toList())
-      ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+    final filteredNovels =
+        (_selectedCategory == 'All'
+              ? dummyNovels
+              : dummyNovels.where((s) => s.genre == _selectedCategory).toList())
+          ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
     return Scaffold(
       appBar: AppBar(
@@ -119,50 +120,53 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
                       final story = filteredNovels[index];
                       return GestureDetector(
                         onTap: () {
-                          Navigator.push(context, MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story),
-                          ),
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => StoryDetailsScreen(story: story),
+                            ),
                           );
                         },
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              width: double.infinity,
-                              height: 175,
-                              color: AppColors.surface,
-                              child: Image.asset(
-                                story.coverPath,
-                                fit: BoxFit.cover,
-                                cacheWidth: 360,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: double.infinity,
+                                height: 175,
+                                color: AppColors.surface,
+                                child: Image.asset(
+                                  story.coverPath,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 360,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            story.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodyText.copyWith(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primaryText,
-                              height: 1.2,
+                            const SizedBox(height: 6),
+                            Text(
+                              story.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.bodyText.copyWith(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primaryText,
+                                height: 1.2,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${story.genre} • ${story.type}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.secondaryText,
+                            const SizedBox(height: 3),
+                            Text(
+                              '${story.genre} • ${story.type}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.secondaryText,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
                       );
                     },
                   ),
