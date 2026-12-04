@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:vizhix/screens/story_details_screen.dart';
+import 'package:novics/screens/story_details_screen.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_text_styles.dart';

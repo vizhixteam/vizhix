@@ -79,27 +79,34 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                 fit: StackFit.expand,
                 children: [
                   // Blurred Cover Backdrop
-                  Image.asset(
+                  ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                  child: Image.asset(
                     story.coverPath,
                     fit: BoxFit.cover,
                     cacheWidth: 300,
                   ),
-                  BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.45),
-                            AppColors.background.withValues(alpha: 0.92),
-                            AppColors.background,
-                          ],
+                  ),
+                  Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.45),
+                              AppColors.background.withValues(alpha: 0.92),
+                              AppColors.background,
+                            ],
+                            stops: const [0.0, 0.75, 0.96],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: -1,
+                        height: 3,
+                        child: Container(color: AppColors.background),
+                      ),
 
                   // Foreground Cover + Info
                   Positioned(

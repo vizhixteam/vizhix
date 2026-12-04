@@ -68,11 +68,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
     // Sample items for your horizontal Continue Reading row
-    final continueReadingList = allStories.take(2).toList();
+    final continueReadingList = [
+      ...dummyNovels.take(1),
+      ...dummyComics.take(1),
+    ];
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Vizhix', style: AppTextStyles.screenTitle),
+        title: const Text('Novics', style: AppTextStyles.screenTitle),
         actions: const [
           Icon(Icons.search_rounded),
           SizedBox(width: 16),
@@ -211,6 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
+
                   const SizedBox(height: 6),
                   Text(
                     story.title,
@@ -344,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       },
       child: Container(
-        width: isGrid ? null : 120,
+        width: isGrid ? null : 108,
         margin: isGrid
             ? EdgeInsets.zero
             : const EdgeInsets.symmetric(horizontal: 8),
@@ -356,8 +360,8 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Stack(
                 children: [
                   Container(
-                    width: isGrid ? double.infinity : 120,
-                    height: 175,
+                    width: isGrid ? double.infinity : 108,
+                    height: 158,
                     color: AppColors.surface,
                     child: Image.asset(
                       story.coverPath,
@@ -365,28 +369,30 @@ class _HomeScreenState extends State<HomeScreen> {
                       cacheWidth: 360,
                     ),
                   ),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeColor,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        badgeLabel,
-                        style: TextStyle(
-                          color: story.isComic ? Colors.white : Colors.black,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+                  if (_selectedBookType == 'All')
+                    Positioned(
+                      top: 8,
+                      left: 8,
+
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeColor,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          badgeLabel,
+                          style: TextStyle(
+                            color: story.isComic ? Colors.white : Colors.black,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

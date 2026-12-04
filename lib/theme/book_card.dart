@@ -1,4 +1,4 @@
-import 'package:vizhix/theme/app_text_styles.dart';
+import 'package:novics/theme/app_text_styles.dart';
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';

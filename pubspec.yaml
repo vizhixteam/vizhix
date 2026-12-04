@@ -1,4 +1,4 @@
-name: vizhix
+name: novics
 description: "A mobile application which is used to read novels, comics & manga."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.

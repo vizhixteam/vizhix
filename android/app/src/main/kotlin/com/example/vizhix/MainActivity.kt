@@ -1,4 +1,4 @@
-package com.example.vizhix
+package com.example.novics
 
 import io.flutter.embedding.android.FlutterActivity
 
