@@ -26,6 +26,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   double _scrollProgress = 0.0;
   double _fontSize = 17.5;
   bool _isFollowing = false;
+  bool _isLiked = false;
 
   final TextEditingController _commentController = TextEditingController();
   bool _isNavigatingNext = false;
@@ -54,8 +55,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
         : _scrollController.offset + completionOffset;
     if (targetScrollOffset <= 0) return;
     setState(() {
-      _scrollProgress =
-          (_scrollController.offset / targetScrollOffset).clamp(0.0, 1.0);
+      _scrollProgress = (_scrollController.offset / targetScrollOffset).clamp(
+        0.0,
+        1.0,
+      );
     });
   }
 
@@ -63,6 +66,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   void dispose() {
     _scrollController.removeListener(_updateProgress);
     _scrollController.dispose();
+    _commentController.dispose();
     super.dispose();
   }
 
@@ -143,7 +147,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                           ),
                         ),
                         Text(
-                          'Episode ${widget.chapterNumber}',
+                          'Chapter ${widget.chapterNumber}',
                           style: TextStyle(
                             fontSize: 12,
                             color: accentColor,
@@ -206,19 +210,20 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                       valueColor: AlwaysStoppedAnimation<Color>(accentColor),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      TextButton.icon(
-                        onPressed: widget.chapterNumber > 1
-                            ? () => _goToChapter(widget.chapterNumber - 1)
-                            : null,
-                        icon: const Icon(Icons.chevron_left_rounded),
-                        label: const Text('Prev Ep.'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.white,
-                        ),
+                      IconButton(
+                        icon: _isLiked
+                            ? Icon(
+                                Icons.heart_broken_rounded,
+                                color: Colors.red,
+                              )
+                            : Icon(Icons.heart_broken_outlined),
+                        onPressed: () {
+                          _isLiked = !_isLiked;
+                        },
                       ),
                       Text(
                         '${(_scrollProgress * 100).toInt()}%',
@@ -228,21 +233,27 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      TextButton.icon(
-                        onPressed: () => _goToChapter(widget.chapterNumber + 1),
-                        icon: const Icon(Icons.chevron_right_rounded),
-                        label: const Text('Next Ep.'),
-                        iconAlignment: IconAlignment.end,
-                        style: TextButton.styleFrom(
-                          foregroundColor: accentColor,
-                        ),
-                      ),
                     ],
                   ),
                 ],
               ),
             ),
           ),
+
+          if (!_showOverlay)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: LinearProgressIndicator(
+                  value: _scrollProgress,
+                  minHeight: 3,
+                  backgroundColor: Colors.white12,
+                  color: accentColor,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -310,14 +321,22 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           ),
         ),
         const SizedBox(height: 36),
-        _buildEndOfChapterSection(accentColor),
+        _buildEndOfChapterSection(accentColor, horizontalPadding: 0),
       ],
     );
   }
 
-  Widget _buildEndOfChapterSection(Color accentColor) {
+  Widget _buildEndOfChapterSection(
+    Color accentColor, {
+    double horizontalPadding = 16,
+  }) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 28, 16, 110),
+      padding: EdgeInsets.fromLTRB(
+        horizontalPadding,
+        28,
+        horizontalPadding,
+        110,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -367,7 +386,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                       children: [
                         Text(
                           widget.story.isComic ? 'Jane Doe' : 'John Smith',
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             decoration: TextDecoration.underline,
@@ -492,7 +511,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           const SizedBox(height: 24),
 
           Padding(
-            padding: EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(bottom: 16),
             child: Text(
               'Also by the ${widget.story.isComic ? 'Artist' : 'Author'}',
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),

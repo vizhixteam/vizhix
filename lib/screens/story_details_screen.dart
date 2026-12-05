@@ -278,7 +278,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Episodes',
+                        'Chapters',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -349,7 +349,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Episode $chapterNum',
+                              'Chapter $chapterNum',
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
@@ -359,7 +359,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             Text(
                               isImageChapter
                                   ? (story.isComic
-                                        ? 'Visual Comic Episode'
+                                        ? 'Visual Comic Chapter'
                                         : 'Designed Page Chapter')
                                   : 'Text Chapter • Nov 2026',
                               style: TextStyle(
@@ -370,7 +370,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           ],
                         ),
                       ),
-                      // Right Episode Number Tag
+                      // Right Chapter Number Tag
                       Text(
                         '#0$chapterNum',
                         style: TextStyle(

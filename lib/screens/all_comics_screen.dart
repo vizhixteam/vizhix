@@ -37,10 +37,11 @@ class _AllComicScreenState extends State<AllComicsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Shows ALL matching comics (no 15-item cap here!)
+    // Shows ALL matching comics (no 15-item cap here).
+    // Copy the list before sorting so the global dummyComics list isn't reordered.
     final filteredComics =
         (_selectedCategory == 'All'
-              ? dummyComics
+              ? [...dummyComics]
               : dummyComics.where((s) => s.genre == _selectedCategory).toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
@@ -109,11 +110,11 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                     padding: const EdgeInsets.all(16),
                     itemCount: filteredComics.length,
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 16,
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 108,
+                          mainAxisSpacing: 10.4,
                           crossAxisSpacing: 12,
-                          mainAxisExtent: 232,
+                          mainAxisExtent: 215,
                         ),
                     itemBuilder: (context, index) {
                       final story = filteredComics[index];
@@ -133,7 +134,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                               borderRadius: BorderRadius.circular(12),
                               child: Container(
                                 width: double.infinity,
-                                height: 175,
+                                height: 158,
                                 color: AppColors.surface,
                                 child: Image.asset(
                                   story.coverPath,
@@ -154,7 +155,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                                 height: 1.2,
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 2.25),
                             Text(
                               '${story.genre} • ${story.type}',
                               maxLines: 1,

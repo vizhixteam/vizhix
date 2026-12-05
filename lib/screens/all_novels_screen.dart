@@ -38,10 +38,11 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Shows ALL matching novels (no 15-item cap here!)
+    // Shows ALL matching novels (no 15-item cap here).
+    // Copy the list before sorting so the global dummyNovels list isn't reordered.
     final filteredNovels =
         (_selectedCategory == 'All'
-              ? dummyNovels
+              ? [...dummyNovels]
               : dummyNovels.where((s) => s.genre == _selectedCategory).toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
@@ -97,7 +98,7 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
             ),
           ),
 
-          // Full 3-Column Scrollable Grid of Every Matching Book
+          // Scrollable Grid of Every Matching Novel
           Expanded(
             child: filteredNovels.isEmpty
                 ? Center(
@@ -110,11 +111,11 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
                     padding: const EdgeInsets.all(16),
                     itemCount: filteredNovels.length,
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 16,
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 108,
+                          mainAxisSpacing: 10.4,
                           crossAxisSpacing: 12,
-                          mainAxisExtent: 232,
+                          mainAxisExtent: 215,
                         ),
                     itemBuilder: (context, index) {
                       final story = filteredNovels[index];
@@ -134,7 +135,7 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
                               borderRadius: BorderRadius.circular(12),
                               child: Container(
                                 width: double.infinity,
-                                height: 175,
+                                height: 158,
                                 color: AppColors.surface,
                                 child: Image.asset(
                                   story.coverPath,
@@ -155,7 +156,7 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
                                 height: 1.2,
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 2.25),
                             Text(
                               '${story.genre} • ${story.type}',
                               maxLines: 1,

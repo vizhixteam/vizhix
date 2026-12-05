@@ -75,10 +75,10 @@ class _NovelsScreenState extends State<NovelsScreen> {
         children: [
           // Book Type Filter Pills
           SizedBox(
-            height: 44,
+            height: 36,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 16, top: 8, right: 8),
+              padding: const EdgeInsets.only(left: 16, right: 8),
               itemCount: _bookTypes.length,
               itemBuilder: (context, index) {
                 final type = _bookTypes[index];
@@ -104,7 +104,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
           // Section 4: Category Filter & Rows
           _buildSectionHeader(
-            'Category',
+            'Categories',
             onSeeAllTap: () {
               Navigator.push(
                 context,
@@ -134,7 +134,9 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
           // Section 5: You May Also Like
           _buildSectionHeader('You May Also Like'),
-          _buildStoryGrid(stories: typeFilteredNovels, maxItems: 15),
+          _buildStoryGrid(stories: popularNovels, maxItems: 15),
+
+          const SizedBox(height: 24),
         ],
       ),
     );
@@ -142,7 +144,12 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
   Widget _buildSectionHeader(String title, {VoidCallback? onSeeAllTap}) {
     return Padding(
-      padding: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 10.4,
+        bottom: 10.4,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -164,11 +171,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
     );
   }
 
-  Widget _buildStoryRow({
-    required List<Story> stories,
-    double bottomPadding = 0,
-    String? tagLabel,
-  }) {
+  Widget _buildStoryRow({required List<Story> stories}) {
     final rowStories = stories.take(15).toList();
     if (rowStories.isEmpty) {
       return SizedBox(
@@ -182,18 +185,13 @@ class _NovelsScreenState extends State<NovelsScreen> {
       );
     }
     return SizedBox(
-      height: 232 + bottomPadding,
+      height: 215,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.only(left: 8, right: 8, bottom: bottomPadding),
+        padding: const EdgeInsets.only(left: 8, right: 8),
         itemCount: rowStories.length,
         itemBuilder: (context, index) {
-          final story = rowStories[index];
-          return _buildNovelCard(
-            story: story,
-            tagLabel: tagLabel,
-            isGrid: false,
-          );
+          return _buildNovelCard(story: rowStories[index], isGrid: false);
         },
       ),
     );
@@ -219,24 +217,19 @@ class _NovelsScreenState extends State<NovelsScreen> {
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       itemCount: gridStories.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: 16,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 108,
+        mainAxisSpacing: 10.4,
         crossAxisSpacing: 12,
-        mainAxisExtent: 232,
+        mainAxisExtent: 215,
       ),
       itemBuilder: (context, index) {
-        final story = gridStories[index];
-        return _buildNovelCard(story: story, isGrid: true);
+        return _buildNovelCard(story: gridStories[index], isGrid: true);
       },
     );
   }
 
-  Widget _buildNovelCard({
-    required Story story,
-    String? tagLabel,
-    bool isGrid = false,
-  }) {
+  Widget _buildNovelCard({required Story story, bool isGrid = false}) {
     return GestureDetector(
       onTap: () {
         Navigator.push(
@@ -245,7 +238,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
         );
       },
       child: Container(
-        width: isGrid ? null : 120,
+        width: isGrid ? null : 108,
         margin: isGrid
             ? EdgeInsets.zero
             : const EdgeInsets.symmetric(horizontal: 8),
@@ -255,43 +248,15 @@ class _NovelsScreenState extends State<NovelsScreen> {
             // 1. Cover Image Box
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Stack(
-                children: [
-                  Container(
-                    width: isGrid ? double.infinity : 120,
-                    height: 175,
-                    color: AppColors.surface,
-                    child: Image.asset(
-                      story.coverPath,
-                      fit: BoxFit.cover,
-                      cacheWidth: 360,
-                    ),
-                  ),
-                  // Optional Amber Badge in top-left corner
-                  if (tagLabel != null)
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.novels,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          tagLabel,
-                          style: const TextStyle(
-                            color: AppColors.black,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              child: Container(
+                width: isGrid ? double.infinity : 108,
+                height: 158,
+                color: AppColors.surface,
+                child: Image.asset(
+                  story.coverPath,
+                  fit: BoxFit.cover,
+                  cacheWidth: 360,
+                ),
               ),
             ),
 
@@ -310,9 +275,9 @@ class _NovelsScreenState extends State<NovelsScreen> {
               ),
             ),
 
-            const SizedBox(height: 3),
+            const SizedBox(height: 2.25),
 
-            // 3. Genre / Chapter Subtitle
+            // 3. Genre / Type Subtitle
             Text(
               '${story.genre} • ${story.type}',
               maxLines: 1,
@@ -326,7 +291,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
   }
 
   Widget _buildBannerAdPlaceholder() {
-    return SizedBox(
+    return const SizedBox(
       height: 90,
       width: double.infinity,
       child: Center(

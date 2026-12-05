@@ -18,20 +18,49 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final List<String> _bookTypes = ['All', 'Novels', 'Comics'];
 
-  final List<String> _categories = [
-    'All',
-    'Fantasy',
-    'Romance',
-    'Action',
-    'Comedy',
-    'Sci-Fi',
-    'Adventure',
-    'Thriller',
-    'Horror',
-    'Slice of Life',
-    'Historical',
-  ];
-
+  List<String> get _categories {
+    if (_selectedBookType == 'Novels') {
+      return const [
+        'All',
+        'Fantasy',
+        'Romance',
+        'Sci-Fi',
+        'Comedy',
+        'Adventure',
+        'Slice of Life',
+        'Thriller',
+        'Action',
+        'Horror',
+        'Historical',
+      ];
+    }
+    if (_selectedBookType == 'Comics') {
+      return const [
+        'All',
+        'Action',
+        'Fantasy',
+        'Romance',
+        'Comedy',
+        'Slice of Life',
+        'Sci-Fi',
+        'Horror',
+        'Thriller',
+      ];
+    }
+    return const [
+      'All',
+      'Fantasy',
+      'Romance',
+      'Action',
+      'Comedy',
+      'Sci-Fi',
+      'Adventure',
+      'Thriller',
+      'Horror',
+      'Slice of Life',
+      'Historical',
+    ];
+  }
   @override
   Widget build(BuildContext context) {
     // 1. Combine Novels & Comics into one master list
@@ -75,6 +104,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leadingWidth: 64,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 16, top: 4, bottom: 4),
+          child: Image.asset(
+            'assets/app_icons/novics_icon_transparent.png',
+            width: 32,
+            height: 32,
+          ),
+        ),
+        titleSpacing: 0,
         title: const Text('Novics', style: AppTextStyles.screenTitle),
         actions: const [
           Icon(Icons.search_rounded),
@@ -87,14 +126,14 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           // Continue Reading (Your horizontal 350px card row)
           const Padding(
-            padding: EdgeInsets.all(16),
+            padding: EdgeInsets.only(left: 16, top: 9.6, right: 16, bottom: 10.4),
             child: Text(
               'Continue Reading',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
           SizedBox(
-            height: 150,
+            height: 140,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               itemCount: continueReadingList.length,
@@ -136,7 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildBannerAdPlaceholder(),
 
           // Section 4: Category Filter & 3x3 Grid (max 9)
-          _buildSectionHeader('Category'),
+          _buildSectionHeader('Categories'),
           SizedBox(
             height: 52,
             child: ListView.builder(
@@ -170,7 +209,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final String tagText = story.isComic ? 'Comic' : 'Novel';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 8, 16),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Container(
         width: 350,
         padding: const EdgeInsets.all(12),
@@ -270,7 +309,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildSectionHeader(String title) {
     return Padding(
-      padding: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.only(left: 16, right: 16, top: 10.4, bottom: 10.4),
       child: Text(
         title,
         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -294,7 +333,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return SizedBox(
-      height: 232,
+      height: 215,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.only(left: 8, right: 8),
@@ -325,11 +364,11 @@ class _HomeScreenState extends State<HomeScreen> {
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       itemCount: gridStories.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: 16,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 108,
+        mainAxisSpacing: 10.4,
         crossAxisSpacing: 12,
-        mainAxisExtent: 232,
+        mainAxisExtent: 215,
       ),
       itemBuilder: (context, index) {
         return _buildHomeCard(story: gridStories[index], isGrid: true);
@@ -387,7 +426,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           badgeLabel,
                           style: TextStyle(
                             color: story.isComic ? Colors.white : Colors.black,
-                            fontSize: 10,
+                            fontSize: 9,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -408,7 +447,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 1.2,
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2.25),
             Text(
               '${story.genre} • ${story.type}',
               maxLines: 1,
