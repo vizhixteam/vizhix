@@ -39,7 +39,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
   Widget build(BuildContext context) {
     // Shows ALL matching comics (no 15-item cap here).
     // Copy the list before sorting so the global dummyComics list isn't reordered.
-    final filteredComics =
+    final filteredTopics =
         (_selectedCategory == 'All'
               ? [...dummyComics]
               : dummyComics.where((s) => s.genre == _selectedCategory).toList())
@@ -48,7 +48,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'All Comics',
+          'Categories',
           style: AppTextStyles.screenTitle.copyWith(fontSize: 21),
         ),
       ),
@@ -99,16 +99,16 @@ class _AllComicScreenState extends State<AllComicsScreen> {
 
           // Full 3-Column Scrollable Grid of Every Matching Book
           Expanded(
-            child: filteredComics.isEmpty
+            child: filteredTopics.isEmpty
                 ? Center(
                     child: Text(
-                      'No comics found in $_selectedCategory',
+                      'No results found in $_selectedCategory',
                       style: TextStyle(color: AppColors.secondaryText),
                     ),
                   )
                 : GridView.builder(
                     padding: const EdgeInsets.all(16),
-                    itemCount: filteredComics.length,
+                    itemCount: filteredTopics.length,
                     gridDelegate:
                         const SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 108,
@@ -117,13 +117,13 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                           mainAxisExtent: 215,
                         ),
                     itemBuilder: (context, index) {
-                      final story = filteredComics[index];
+                      final topic = filteredTopics[index];
                       return GestureDetector(
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => StoryDetailsScreen(story: story),
+                              builder: (_) => StoryDetailsScreen(story: topic),
                             ),
                           );
                         },
@@ -137,7 +137,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                                 height: 158,
                                 color: AppColors.surface,
                                 child: Image.asset(
-                                  story.coverPath,
+                                  topic.coverPath,
                                   fit: BoxFit.cover,
                                   cacheWidth: 360,
                                 ),
@@ -145,7 +145,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              story.title,
+                              topic.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.bodyText.copyWith(
@@ -157,7 +157,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                             ),
                             const SizedBox(height: 2.25),
                             Text(
-                              '${story.genre} • ${story.type}',
+                              '${topic.genre} • ${topic.type}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

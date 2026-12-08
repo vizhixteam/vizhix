@@ -4,6 +4,7 @@ import '../models/story_model.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_colors.dart';
 import 'story_details_screen.dart';
+import 'category_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -61,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'Historical',
     ];
   }
+
   @override
   Widget build(BuildContext context) {
     // 1. Combine Novels & Comics into one master list
@@ -126,7 +128,12 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           // Continue Reading (Your horizontal 350px card row)
           const Padding(
-            padding: EdgeInsets.only(left: 16, top: 9.6, right: 16, bottom: 10.4),
+            padding: EdgeInsets.only(
+              left: 16,
+              top: 9.6,
+              right: 16,
+              bottom: 10.4,
+            ),
             child: Text(
               'Continue Reading',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -158,24 +165,35 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // Section 1: Newly Released (Horizontal Row - max 15)
-          _buildSectionHeader('Newly Released'),
-          _buildStoryRow(stories: newlyReleasedStories),
-
-          // Section 2: Trending (Horizontal Row - max 15)
+          // Section 1: Trending (Horizontal Row - max 15)
           _buildSectionHeader('Trending'),
           _buildStoryRow(stories: trendingStories),
 
-          // Section 3: Popular (Horizontal Row - max 15)
+          // Section 2: Popular (Horizontal Row - max 15)
           _buildSectionHeader('Popular'),
           _buildStoryRow(stories: popularStories),
+
+          // Section 3: Newly Released (Horizontal Row - max 15)
+          _buildSectionHeader('Newly Released'),
+          _buildStoryRow(stories: newlyReleasedStories),
 
           // Banner Ad 1
           const SizedBox(height: 16, width: 32),
           _buildBannerAdPlaceholder(),
 
           // Section 4: Category Filter & 3x3 Grid (max 9)
-          _buildSectionHeader('Categories'),
+          _buildSectionHeader(
+            'Categories',
+            onSeeAllTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      AllComicsScreen(initialCategory: _selectedCategory),
+                ),
+              );
+            },
+          ),
           SizedBox(
             height: 52,
             child: ListView.builder(
@@ -196,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
           // Section 5: You May Also Like 3x5 Grid (max 15)
           _buildSectionHeader('You May Also Like'),
-          _buildStoryGrid(stories: popularStories, maxItems: 15),
+          _buildStoryGrid(stories: popularStories),
 
           const SizedBox(height: 24),
         ],
@@ -307,12 +325,31 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(String title, {VoidCallback? onSeeAllTap}) {
     return Padding(
-      padding: const EdgeInsets.only(left: 16, right: 16, top: 10.4, bottom: 10.4),
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+      padding: const EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 10.4,
+        bottom: 10.4,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          if (onSeeAllTap != null)
+            GestureDetector(
+              onTap: onSeeAllTap,
+              behavior: HitTestBehavior.opaque,
+              child: const Padding(
+                padding: EdgeInsets.only(left: 12, top: 2, bottom: 2),
+                child: Icon(Icons.arrow_forward_ios, size: 18),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -345,8 +382,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildStoryGrid({required List<Story> stories, int maxItems = 9}) {
-    final gridStories = stories.take(maxItems).toList();
+  Widget _buildStoryGrid({required List<Story> stories, int? maxItems}) {
+    final gridStories = stories.take(maxItems ?? stories.length).toList();
 
     if (gridStories.isEmpty) {
       return SizedBox(
