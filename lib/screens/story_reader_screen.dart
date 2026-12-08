@@ -32,7 +32,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   static const _horizontalPadding = 22.0;
 
   // Comic pages (replace with real chapter pages later).
-  final List<String> _comicPages = const [];
 
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _completionKey = GlobalKey();
