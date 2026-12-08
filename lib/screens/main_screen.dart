@@ -5,11 +5,7 @@ import '../theme/app_colors.dart';
 import 'home_screen.dart';
 import 'novels_screen.dart';
 import 'comics_screen.dart';
-
-// Import your other screens here:
-// import 'novels_screen.dart';
-// import 'comics_screen.dart';
-// import 'profile_screen.dart';
+import 'profile_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -25,7 +21,7 @@ class _MainScreenState extends State<MainScreen> {
     const HomeScreen(),
     const NovelsScreen(),
     const ComicsScreen(),
-    const Center(child: Text('Profile Screen')), // Replace with ProfileScreen()
+    const ProfileScreen(), // Replace with ProfileScreen()
   ];
 
   @override
@@ -111,7 +107,7 @@ Color _getActiveColor(int index) {
     case 1:
       return AppColors.novels; // Novels color
     case 2:
-      return AppColors.comics; // Replace with your Comics active color (or AppColors.primary)
+      return AppColors.comics; // Comics color
     case 0:
     case 3:
     default:

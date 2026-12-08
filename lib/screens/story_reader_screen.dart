@@ -102,11 +102,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
   /// Novels have no fixed pages, so the bottom bar shows a percentage.
   String get _pageLabel {
-    if (widget.isImageChapter) {
-      final total = _comicPages.isEmpty ? 1 : _comicPages.length;
-      final current = (_scrollProgress * total).ceil().clamp(1, total);
-      return 'Page $current of $total';
-    }
     return '${(_scrollProgress * 100).toInt()}%';
   }
 
