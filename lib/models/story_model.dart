@@ -1,7 +1,6 @@
 class Story {
   final String title;
-  final String type;
-  final String genre;
+  final List<String>  genre;
   final String coverPath;
   final bool isComic;
   final DateTime? createdAt;
@@ -10,7 +9,6 @@ class Story {
 
   const Story({
     required this.title,
-    required this.type,
     required this.genre,
     required this.coverPath,
     this.isComic = false,
@@ -23,8 +21,7 @@ class Story {
 final List<Story> dummyNovels = [
   Story(
     title: 'Fellowship of the Ring',
-    type: 'Light Novels',
-    genre: 'Fantasy',
+    genre: ['Fantasy', 'Adventure'],
     coverPath: 'assets/images/Novel_covers/thefellowshipofring.jpg',
     createdAt: DateTime(2026, 11, 28),
     totalReads: 1200,
@@ -32,8 +29,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'Pride and Prejudice',
-    type: 'Standard Novels',
-    genre: 'Romance',
+    genre: ['Romance'],
     coverPath: 'assets/images/Novel_covers/predgeandprodice.jpg',
     createdAt: DateTime(2026, 11, 28),
     totalReads: 1200,
@@ -41,8 +37,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'The Great Gatsby',
-    type: 'Short Stories',
-    genre: 'Sci-Fi',
+    genre: ['Sci-Fi', 'Adventure'],
     coverPath: 'assets/images/Novel_covers/thegreatgratsy.jpg',
     createdAt: DateTime(2026, 10, 20),
     totalReads: 1100,
@@ -50,8 +45,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'To Kill a Mockingbird',
-    type: 'Web Novels',
-    genre: 'Adventure',
+    genre: ['Adventure', 'Historical'],
     coverPath: 'assets/images/Novel_covers/mockingbird.jpg',
     createdAt: DateTime(2026, 10, 28),
     totalReads: 1300,
@@ -59,8 +53,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'In Search of Lost Time',
-    type: 'Light Novels',
-    genre: 'Thriller',
+    genre: ['Thriller', 'Romance'],
     coverPath: 'assets/images/Novel_covers/insearchoflasttime.jpg',
     createdAt: DateTime(2026, 11, 20),
     totalReads: 1500,
@@ -68,8 +61,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'Middlemarch',
-    type: 'Standard Novels',
-    genre: 'Action',
+    genre: ['Action', 'Historical'],
     coverPath: 'assets/images/Novel_covers/middlemarch.jpg',
     createdAt: DateTime(2026, 10, 8),
     totalReads: 1200,
@@ -77,8 +69,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'Moby Dick',
-    type: 'Short Stories',
-    genre: 'Comedy',
+    genre: ['Comedy', 'Fantasy'],
     coverPath: 'assets/images/Novel_covers/mobydick.jpeg',
     createdAt: DateTime(2026, 11, 8),
     totalReads: 1200,
@@ -86,8 +77,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'One Hundred Years of Solitude',
-    type: 'Web Novels',
-    genre: 'Horror',
+    genre: ['Horror', 'Romance'],
     coverPath: 'assets/images/Novel_covers/onehundredyearsofsoltide.jpg',
     createdAt: DateTime(2026, 11, 9),
     totalReads: 2000,
@@ -95,8 +85,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'To the Lighthouse',
-    type: 'Light Novels',
-    genre: 'Historical',
+    genre: ['Historical', 'Adventure'],
     coverPath: 'assets/images/Novel_covers/tothelighthouse.jpg',
     createdAt: DateTime(2026, 9, 28),
     totalReads: 3000,
@@ -104,8 +93,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: '1984',
-    type: 'Standard Novels',
-    genre: 'Fantasy',
+    genre: ['Fantasy', 'Sci-Fi'],
     coverPath: 'assets/images/Novel_covers/1984.jpg',
     createdAt: DateTime(2026, 10, 27),
     totalReads: 1100,
@@ -113,8 +101,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'Beloved',
-    type: 'Short Stories',
-    genre: 'Romance',
+    genre: ['Romance', 'Historical'],
     coverPath: 'assets/images/Novel_covers/beloved.jpg',
     createdAt: DateTime(2026, 8, 27),
     totalReads: 1300,
@@ -122,8 +109,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'Don Quixote',
-    type: 'Web Novels',
-    genre: 'Sci-Fi',
+    genre: ['Sci-Fi', 'Comedy'],
     coverPath: 'assets/images/Novel_covers/donquichottie.jpg',
     createdAt: DateTime(2026, 10, 26),
     totalReads: 1500,
@@ -131,8 +117,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'Frankenstein',
-    type: 'Light Novels',
-    genre: 'Adventure',
+    genre: ['Adventure', 'Horror'],
     coverPath: 'assets/images/Novel_covers/frankenkeln.jpeg',
     createdAt: DateTime(2026, 10, 21),
     totalReads: 1800,
@@ -140,8 +125,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'Ulysses',
-    type: 'Standard Novels',
-    genre: 'Thriller',
+    genre: ['Thriller', 'Romance'],
     coverPath: 'assets/images/Novel_covers/ulysses.jpg',
     createdAt: DateTime(2026, 10, 28),
     totalReads: 1900,
@@ -149,8 +133,7 @@ final List<Story> dummyNovels = [
   ),
   Story(
     title: 'The Lord of the Rings',
-    type: 'Short Stories',
-    genre: 'Action',
+    genre: ['Action', 'Fantasy'],
     coverPath: 'assets/images/Novel_covers/thelordoftherings.gif',
     createdAt: DateTime(2026, 10, 29),
     totalReads: 2000,
@@ -161,8 +144,7 @@ final List<Story> dummyNovels = [
 final List<Story> dummyComics = [
   Story(
     title: 'Attack on Titan',
-    type: 'Manga',
-    genre: 'Action',
+    genre: ['Action', 'Fantasy'],
     coverPath: 'assets/images/Manga_covers/aot_v1.webp',
     isComic: true,
     createdAt: DateTime(2024, 11, 28),
@@ -171,8 +153,7 @@ final List<Story> dummyComics = [
   ),
    Story(
     title: 'Naruto',
-    type: 'Manga',
-    genre: 'Fantasy',
+    genre: ['Fantasy', 'Action'],
     coverPath: 'assets/images/Manga_covers/naruto_v72.jpeg',
     isComic: true,
     createdAt: DateTime(2022, 11, 28),
@@ -181,8 +162,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Jujutsu Kaisen',
-    type: 'Manga',
-    genre: 'Fantasy',
+    genre: ['Fantasy', 'Action'],
     coverPath: 'assets/images/Manga_covers/jjk_v1.jpeg',
     isComic: true,
     createdAt: DateTime(2026, 11, 28),
@@ -191,8 +171,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Lookism',
-    type: 'Manhwa',
-    genre: 'Comedy',
+    genre: ['Comedy', 'Fantasy'],
     coverPath: 'assets/images/Manhwa_covers/look_v16.jpeg',
     isComic: true,
     createdAt: DateTime(2026, 11, 1),
@@ -201,8 +180,7 @@ final List<Story> dummyComics = [
   ),
    Story(
     title: 'Solo Leveling',
-    type: 'Manhwa',
-    genre: 'Action',
+    genre: ['Action', 'Fantasy'],
     coverPath: 'assets/images/Manhwa_covers/sl_v7.jpg',
     isComic: true,
     createdAt: DateTime(2026, 10, 28),
@@ -211,8 +189,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Tower of God',
-    type: 'Manhwa',
-    genre: 'Fantasy',
+    genre: ['Fantasy', 'Action'],
     coverPath: 'assets/images/Manhwa_covers/tog_v10.jpg',
     isComic: true,
     createdAt: DateTime(2025, 10, 28),
@@ -221,8 +198,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Batman',
-    type: 'Western Comics',
-    genre: 'Thriller',
+    genre: ['Thriller', 'Sci-Fi'],
     coverPath: 'assets/images/Comic_covers/batman_v1.jpg',
     isComic: true,
     createdAt: DateTime(2024, 10, 28),
@@ -231,8 +207,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Maus',
-    type: 'Western Comics',
-    genre: 'Slice of Life',
+    genre: ['Slice of Life', 'Historical'],
     coverPath: 'assets/images/Comic_covers/maus_v1.jpg',
     isComic: true,
     createdAt: DateTime(2025, 10, 28),
@@ -241,8 +216,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Watchman',
-    type: 'Western Comics',
-    genre: 'Horror',
+    genre: ['Horror', 'Thriller'],
     coverPath: 'assets/images/Comic_covers/watchman_v1.jpg',
     isComic: true,
     createdAt: DateTime(2024, 10, 28),
@@ -251,8 +225,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Devi',
-    type: 'Indian Comics',
-    genre: 'Sci-Fi',
+    genre: ['Sci-Fi', 'Romance'],
     coverPath: 'assets/images/Chithirakathai_cover/devi.jpg',
     isComic: true,
     createdAt: DateTime(2026, 1, 28),
@@ -261,8 +234,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Mayavi',
-    type: 'Indian Comics',
-    genre: 'Comedy',
+    genre: ['Comedy', 'Fantasy'],
     coverPath: 'assets/images/Chithirakathai_cover/mayavi.jpeg',
     isComic: true,
     createdAt: DateTime(2023, 1, 28),
@@ -271,8 +243,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Shiva',
-    type: 'Indian Comics',
-    genre: 'Slice of Life',
+    genre: ['Slice of Life', 'Historical'],
     coverPath: 'assets/images/Chithirakathai_cover/shiva.jpg',
     isComic: true,
     createdAt: DateTime(2025, 10, 22),
@@ -281,8 +252,7 @@ final List<Story> dummyComics = [
   ),
   Story(
     title: 'Tex Willer',
-    type: 'Indian Comics',
-    genre: 'Thriller',
+    genre: ['Thriller', 'Sci-Fi'],
     coverPath: 'assets/images/Chithirakathai_cover/tex_willer.jpg',
     isComic: true,
     createdAt: DateTime(2025, 10, 21),

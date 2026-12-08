@@ -39,10 +39,13 @@ class _AllComicScreenState extends State<AllComicsScreen> {
   Widget build(BuildContext context) {
     // Shows ALL matching comics (no 15-item cap here).
     // Copy the list before sorting so the global dummyComics list isn't reordered.
+    final List<Story> allStories = [...dummyNovels, ...dummyComics];
     final filteredTopics =
         (_selectedCategory == 'All'
-              ? [...dummyComics]
-              : dummyComics.where((s) => s.genre == _selectedCategory).toList())
+              ? allStories
+              : allStories
+                    .where((s) => s.genre.contains(_selectedCategory))
+                    .toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
     return Scaffold(
@@ -132,17 +135,59 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                width: double.infinity,
-                                height: 158,
-                                color: AppColors.surface,
-                                child: Image.asset(
-                                  topic.coverPath,
-                                  fit: BoxFit.cover,
-                                  cacheWidth: 360,
-                                ),
+                              child: Stack(
+                                children: [
+                                  Container(
+                                    width: double.infinity,
+                                    height: 158,
+                                    color: AppColors.surface,
+                                    child: Image.asset(
+                                      topic.coverPath,
+                                      fit: BoxFit.cover,
+                                      cacheWidth: 360,
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 8,
+                                    left: 8,
+                                    child: Builder(
+                                      builder: (context) {
+                                        final Color badgeColor = topic.isComic
+                                            ? Colors.pinkAccent
+                                            : Colors.amber;
+                                        final String badgeLabel = topic.isComic
+                                            ? 'Comic'
+                                            : 'Novel';
+
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: badgeColor,
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            badgeLabel,
+                                            style: TextStyle(
+                                              color: topic.isComic
+                                                  ? Colors.white
+                                                  : Colors.black,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
+
                             const SizedBox(height: 6),
                             Text(
                               topic.title,
@@ -157,7 +202,7 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                             ),
                             const SizedBox(height: 2.25),
                             Text(
-                              '${topic.genre} • ${topic.type}',
+                              topic.genre.join(' / '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

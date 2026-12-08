@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:novics/screens/story_details_screen.dart';
 
 import '../models/story_model.dart';
-import '../theme/app_text_styles.dart';
 import '../theme/app_colors.dart';
-import 'all_novels_screen.dart';
+import '../theme/app_text_styles.dart';
 
 class NovelsScreen extends StatefulWidget {
   const NovelsScreen({super.key});
@@ -14,57 +13,40 @@ class NovelsScreen extends StatefulWidget {
 }
 
 class _NovelsScreenState extends State<NovelsScreen> {
-  String _selectedBookType = 'All';
   String _selectedCategory = 'All';
 
-  final List<String> _bookTypes = [
-    'All',
-    'Web Novels',
-    'Light Novels',
-    'Standard Novels',
-    'Short Stories',
-  ];
-
   final List<String> _categories = [
-    'All',
-    'Fantasy',
-    'Romance',
-    'Sci-Fi',
-    'Adventure',
-    'Thriller',
-    'Action',
-    'Comedy',
-    'Horror',
-    'Historical',
+        'All',
+        'Fantasy',
+        'Romance',
+        'Sci-Fi',
+        'Comedy',
+        'Slice of Life',
+        'Thriller',
+        'Action',
+        'Horror',
   ];
 
   @override
   Widget build(BuildContext context) {
-    // 1. Filters by the top Book type bubble
-    final typeFilteredNovels = _selectedBookType == 'All'
+    // Filters novels by the selected genre pill. A series matches if any of its genres matches.
+    final categoryFilteredNovels = _selectedCategory == 'All'
         ? dummyNovels
-        : dummyNovels.where((s) => s.type == _selectedBookType).toList();
+        : dummyNovels
+            .where((s) => s.genre.contains(_selectedCategory))
+            .toList();
 
-    // 2. Filters by both Book type and Category bubble
-    final categoryFilteredNovels =
-        (_selectedCategory == 'All'
-              ? typeFilteredNovels
-              : typeFilteredNovels
-                    .where((s) => s.genre == _selectedCategory)
-                    .toList())
-          ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
-
-    final newlyReleasedNovels = [...typeFilteredNovels]
+    final newlyReleasedNovels = [...categoryFilteredNovels]
       ..sort(
         (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
           a.createdAt ?? DateTime(2000),
         ),
       );
 
-    final trendingNovels = [...typeFilteredNovels]
+    final trendingNovels = [...categoryFilteredNovels]
       ..sort((a, b) => b.weeklyReads.compareTo(a.weeklyReads));
 
-    final popularNovels = [...typeFilteredNovels]
+    final popularNovels = [...categoryFilteredNovels]
       ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
     return Scaffold(
@@ -73,53 +55,12 @@ class _NovelsScreenState extends State<NovelsScreen> {
       ),
       body: ListView(
         children: [
-          // Book Type Filter Pills
+          // Genre filter pills
           SizedBox(
-            height: 36,
+            height: 44,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 16, right: 8),
-              itemCount: _bookTypes.length,
-              itemBuilder: (context, index) {
-                final type = _bookTypes[index];
-                return _bookButton(type, _selectedBookType == type);
-              },
-            ),
-          ),
-
-          // Section 1: Newly Released
-          _buildSectionHeader('Newly Released'),
-          _buildStoryRow(stories: newlyReleasedNovels),
-
-          // Section 2: Trending
-          _buildSectionHeader('Trending'),
-          _buildStoryRow(stories: trendingNovels),
-
-          // Section 3: Popular
-          _buildSectionHeader('Popular'),
-          _buildStoryRow(stories: popularNovels),
-
-          const SizedBox(height: 16),
-          _buildBannerAdPlaceholder(),
-
-          // Section 4: Category Filter & Rows
-          _buildSectionHeader(
-            'Categories',
-            onSeeAllTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      AllNovelsScreen(initialCategory: _selectedCategory),
-                ),
-              );
-            },
-          ),
-          SizedBox(
-            height: 52,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 16, bottom: 16, right: 8),
+              padding: const EdgeInsets.only(left: 16, top: 8, right: 8),
               itemCount: _categories.length,
               itemBuilder: (context, index) {
                 final category = _categories[index];
@@ -127,14 +68,26 @@ class _NovelsScreenState extends State<NovelsScreen> {
               },
             ),
           ),
-          _buildStoryGrid(stories: categoryFilteredNovels, maxItems: 9),
+
+          // Section 1: Trending
+          _buildSectionHeader('Trending'),
+          _buildStoryRow(stories: trendingNovels),
+
+          // Section 2: Popular
+          _buildSectionHeader('Popular'),
+          _buildStoryRow(stories: popularNovels),
+
+          // Section 3: Newly Released
+          _buildSectionHeader('Newly Released'),
+          _buildStoryRow(stories: newlyReleasedNovels),
+
 
           const SizedBox(height: 16),
           _buildBannerAdPlaceholder(),
 
-          // Section 5: You May Also Like
+          // Section 4: You May Also Like
           _buildSectionHeader('You May Also Like'),
-          _buildStoryGrid(stories: popularNovels, maxItems: 15),
+          _buildStoryGrid(stories: popularNovels),
 
           const SizedBox(height: 24),
         ],
@@ -142,7 +95,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title, {VoidCallback? onSeeAllTap}) {
+  Widget _buildSectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.only(
         left: 16,
@@ -157,15 +110,6 @@ class _NovelsScreenState extends State<NovelsScreen> {
             title,
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
-          if (onSeeAllTap != null)
-            GestureDetector(
-              onTap: onSeeAllTap,
-              behavior: HitTestBehavior.opaque,
-              child: const Padding(
-                padding: EdgeInsets.only(left: 12, top: 2, bottom: 2),
-                child: Icon(Icons.arrow_forward_ios, size: 18),
-              ),
-            ),
         ],
       ),
     );
@@ -174,15 +118,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
   Widget _buildStoryRow({required List<Story> stories}) {
     final rowStories = stories.take(15).toList();
     if (rowStories.isEmpty) {
-      return SizedBox(
-        height: 100,
-        child: Center(
-          child: Text(
-            'No novels found for this filter',
-            style: TextStyle(color: AppColors.secondaryText),
-          ),
-        ),
-      );
+      return _buildEmptyMessage();
     }
     return SizedBox(
       height: 215,
@@ -197,19 +133,11 @@ class _NovelsScreenState extends State<NovelsScreen> {
     );
   }
 
-  Widget _buildStoryGrid({required List<Story> stories, int maxItems = 15}) {
-    final gridStories = stories.take(maxItems).toList();
+  Widget _buildStoryGrid({required List<Story> stories, int? maxItems}) {
+    final gridStories = stories.take(maxItems ?? stories.length).toList();
 
     if (gridStories.isEmpty) {
-      return SizedBox(
-        height: 100,
-        child: Center(
-          child: Text(
-            'No novels found for this filter',
-            style: TextStyle(color: AppColors.secondaryText),
-          ),
-        ),
-      );
+      return _buildEmptyMessage();
     }
 
     return GridView.builder(
@@ -229,6 +157,18 @@ class _NovelsScreenState extends State<NovelsScreen> {
     );
   }
 
+  Widget _buildEmptyMessage() {
+    return SizedBox(
+      height: 100,
+      child: Center(
+        child: Text(
+          'No novels found for this filter',
+          style: TextStyle(color: AppColors.secondaryText),
+        ),
+      ),
+    );
+  }
+
   Widget _buildNovelCard({required Story story, bool isGrid = false}) {
     return GestureDetector(
       onTap: () {
@@ -245,7 +185,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Cover Image Box
+            // 1. Cover image
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: Container(
@@ -262,7 +202,7 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
             const SizedBox(height: 6),
 
-            // 2. Story Title Below Card
+            // 2. Title
             Text(
               story.title,
               maxLines: 2,
@@ -277,9 +217,9 @@ class _NovelsScreenState extends State<NovelsScreen> {
 
             const SizedBox(height: 2.25),
 
-            // 3. Genre / Type Subtitle
+            // 3. Genre subtitle
             Text(
-              '${story.genre} • ${story.type}',
+              story.genre.join(' / '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
@@ -300,17 +240,6 @@ class _NovelsScreenState extends State<NovelsScreen> {
           style: TextStyle(color: AppColors.secondaryText),
         ),
       ),
-    );
-  }
-
-  Widget _bookButton(String type, bool isSelected) {
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedBookType = type;
-        });
-      },
-      child: _buildChipContainer(type, isSelected),
     );
   }
 

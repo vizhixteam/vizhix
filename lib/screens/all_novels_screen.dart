@@ -43,7 +43,7 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
     final filteredNovels =
         (_selectedCategory == 'All'
               ? [...dummyNovels]
-              : dummyNovels.where((s) => s.genre == _selectedCategory).toList())
+              : dummyNovels.where((s) => s.genre.contains(_selectedCategory)).toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
     return Scaffold(
@@ -158,7 +158,7 @@ class _AllNovelsScreenState extends State<AllNovelsScreen> {
                             ),
                             const SizedBox(height: 2.25),
                             Text(
-                              '${story.genre} • ${story.type}',
+                              story.genre.join(' / '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

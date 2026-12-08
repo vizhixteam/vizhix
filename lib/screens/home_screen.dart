@@ -27,12 +27,10 @@ class _HomeScreenState extends State<HomeScreen> {
         'Romance',
         'Sci-Fi',
         'Comedy',
-        'Adventure',
         'Slice of Life',
         'Thriller',
         'Action',
         'Horror',
-        'Historical',
       ];
     }
     if (_selectedBookType == 'Comics') {
@@ -55,11 +53,9 @@ class _HomeScreenState extends State<HomeScreen> {
       'Action',
       'Comedy',
       'Sci-Fi',
-      'Adventure',
       'Thriller',
       'Horror',
       'Slice of Life',
-      'Historical',
     ];
   }
 
@@ -94,7 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
         (_selectedCategory == 'All'
               ? typeFilteredStories
               : typeFilteredStories
-                    .where((s) => s.genre == _selectedCategory)
+                    .where((s) => s.genre.contains(_selectedCategory))
                     .toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
@@ -486,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 2.25),
             Text(
-              '${story.genre} • ${story.type}',
+              story.genre.join(' / '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: AppColors.secondaryText),

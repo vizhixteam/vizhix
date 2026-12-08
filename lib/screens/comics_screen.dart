@@ -31,10 +31,12 @@ class _ComicsScreenState extends State<ComicsScreen> {
   Widget build(BuildContext context) {
     // 1. Filters by both Book type and Category bubble
     // Filters comics by the selected category (genre) bubble
+        // Filters comics by the selected genre pill
     final categoryFilteredComics = _selectedCategory == 'All'
         ? dummyComics
-        : dummyComics.where((s) => s.genre == _selectedCategory).toList();
-
+        : dummyComics
+            .where((s) => s.genre.contains(_selectedCategory))
+            .toList();
     final newlyReleasedComics = [...categoryFilteredComics]
       ..sort(
         (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
@@ -220,8 +222,9 @@ class _ComicsScreenState extends State<ComicsScreen> {
             const SizedBox(height: 2.25),
 
             // 3. Genre subtitle
+                        // 3. Genre subtitle
             Text(
-              story.genre,
+              story.genre.join(' / '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: AppColors.secondaryText),

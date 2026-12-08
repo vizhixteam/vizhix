@@ -157,7 +157,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  '$badgeText • ${story.type}',
+                                  badgeText,
                                   style: TextStyle(
                                     color: story.isComic
                                         ? Colors.white
@@ -180,7 +180,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                story.genre,
+                                story.genre.join(' / '),
                                 style: TextStyle(
                                   color: AppColors.secondaryText,
                                   fontSize: 14,
