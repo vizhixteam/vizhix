@@ -37,6 +37,8 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     final story = widget.story;
     final Color badgeColor = story.isComic ? Colors.pinkAccent : Colors.amber;
     final String badgeText = story.isComic ? 'Comic' : 'Novel';
+    final String storygroup = story.isComic ? 'Episodes' : 'Chapters';
+    final String storyunit = story.isComic ? 'Episode' : 'Chapter';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -277,15 +279,15 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Chapters',
+                       Text(
+                        storygroup,
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       Text(
-                        '5 Chapters',
+                        '5 $storygroup',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppColors.secondaryText,
@@ -303,7 +305,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
               final chapterNum = index + 1;
               final bool isImageChapter = story.isComic
                   ? true
-                  : (chapterNum == 3);
+                  : false;
               return InkWell(
                 onTap: () => _openChapter(chapterNum, isImageChapter),
                 child: Container(
@@ -349,7 +351,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Chapter $chapterNum',
+                              '$storyunit $chapterNum',
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
@@ -357,11 +359,12 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              isImageChapter
+                               isImageChapter
                                   ? (story.isComic
                                         ? 'Visual Comic Chapter'
                                         : 'Designed Page Chapter')
                                   : 'Text Chapter • Nov 2026',
+                                  
                               style: TextStyle(
                                 fontSize: 12,
                                 color: AppColors.secondaryText,

@@ -221,6 +221,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildContinueReadingCard(Story story) {
     final Color tagColor = story.isComic ? Colors.pinkAccent : Colors.amber;
     final String tagText = story.isComic ? 'Comic' : 'Novel';
+    final String storyunit = story.isComic ? 'Ep' : 'Ch';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -280,7 +281,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${story.genre} • 65% read',
+                    '${story.genre.join(' • ')} • $storyunit 4 / 20',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppColors.secondaryText,
@@ -410,7 +411,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHomeCard({required Story story, bool isGrid = false}) {
-    final Color badgeColor = story.isComic ? Colors.pinkAccent : Colors.amber;
     final String badgeLabel = story.isComic ? 'Comic' : 'Novel';
     return GestureDetector(
       onTap: () {
@@ -441,30 +441,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       cacheWidth: 360,
                     ),
                   ),
-                  if (_selectedBookType == 'All')
-                    Positioned(
-                      top: 8,
-                      left: 8,
-
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: badgeColor,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          badgeLabel,
-                          style: TextStyle(
-                            color: story.isComic ? Colors.white : Colors.black,
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -481,12 +457,20 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 2.25),
+            if (_selectedBookType == 'All')
+              Text(
+                '$badgeLabel • ${story.genre.first}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+              )
+            else 
             Text(
-              story.genre.join(' / '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
-            ),
+                story.genre.join(' / '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+              ),
           ],
         ),
       ),

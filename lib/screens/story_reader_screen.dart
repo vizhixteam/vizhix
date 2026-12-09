@@ -140,7 +140,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     final Color accentColor = widget.story.isComic
         ? AppColors.comics
         : AppColors.novels;
-
+    final String storyunit = widget.story.isComic ? 'Episode' : 'Chapter';
     return Scaffold(
       backgroundColor: Colors.black,
       resizeToAvoidBottomInset: false,
@@ -199,7 +199,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                           ),
                         ),
                         Text(
-                          'Chapter ${widget.chapterNumber}',
+                          '$storyunit ${widget.chapterNumber}',
                           style: TextStyle(
                             fontSize: 12,
                             color: accentColor,
@@ -280,7 +280,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                         ),
                       ),
                     ],
-                  ), 
+                  ),
                 ],
               ),
             ),
@@ -380,6 +380,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     Color accentColor, {
     double horizontalPadding = 16,
   }) {
+    final String storyunit = widget.story.isComic ? 'Episode' : 'Chapter';
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         horizontalPadding,
@@ -397,7 +399,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
-                  'Chapter ${widget.chapterNumber} Completed',
+                  '$storyunit ${widget.chapterNumber} Completed',
                   key: _completionKey,
                   style: TextStyle(
                     fontSize: 12,
@@ -501,8 +503,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text(
-                            'Next Chapter',
+                           Text(
+                            'Next $storyunit',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -510,7 +512,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Chapter ${widget.chapterNumber + 1}',
+                            '$storyunit ${widget.chapterNumber + 1}',
                             style: TextStyle(
                               fontSize: 13,
                               color: AppColors.secondaryText,

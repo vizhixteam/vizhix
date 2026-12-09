@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:novics/screens/library_screen.dart';
 
 import '../theme/app_colors.dart';
 import 'home_screen.dart';
-import 'novels_screen.dart';
-import 'comics_screen.dart';
 import 'profile_screen.dart';
 
 class MainScreen extends StatefulWidget {
@@ -19,9 +17,9 @@ class _MainScreenState extends State<MainScreen> {
 
   final List<Widget> _screens = [
     const HomeScreen(),
-    const NovelsScreen(),
-    const ComicsScreen(),
-    const ProfileScreen(), // Replace with ProfileScreen()
+    const Center(child: Text('Explore Screen')),
+    const LibraryScreen(),
+    const ProfileScreen(),
   ];
 
   @override
@@ -66,25 +64,17 @@ class _MainScreenState extends State<MainScreen> {
               label: 'Home',
             ),
             NavigationDestination(
-              icon: const Icon(Icons.menu_book_outlined),
+              icon: const Icon(Icons.explore_outlined),
               selectedIcon: Icon(
-                Icons.menu_book_rounded,
-                color: AppColors.novels,
+                Icons.explore_rounded,
+                color: AppColors.primary,
               ),
-              label: 'Novels',
+              label: 'Explore',
             ),
-            NavigationDestination(
-              icon: SvgPicture.asset(
-                'assets/icons/comics_inactive.svg',
-                width: 21,
-                height: 21,
-              ),
-              selectedIcon: SvgPicture.asset(
-                'assets/icons/comics_active.svg',
-                width: 21,
-                height: 21,
-              ),
-              label: 'Comics',
+             NavigationDestination(
+              icon: const Icon(Icons.menu_book_outlined),
+              selectedIcon: Icon(Icons.menu_book_rounded, color: AppColors.primary),
+              label: 'Library',
             ),
             NavigationDestination(
               icon: const Icon(Icons.person_outline),
@@ -104,12 +94,6 @@ class _MainScreenState extends State<MainScreen> {
 // Add this helper inside _MainScreenState
 Color _getActiveColor(int index) {
   switch (index) {
-    case 1:
-      return AppColors.novels; // Novels color
-    case 2:
-      return AppColors.comics; // Comics color
-    case 0:
-    case 3:
     default:
       return AppColors.primary; // Home & Profile color
   }
