@@ -8,8 +8,15 @@ import 'story_reader_screen.dart';
 
 class StoryDetailsScreen extends StatefulWidget {
   final Story story;
+  final bool downloadedOnly;
+  final Set<int> downloadedChapters;
 
-  const StoryDetailsScreen({super.key, required this.story});
+  const StoryDetailsScreen({
+    super.key,
+    required this.story,
+    this.downloadedOnly = false,
+    this.downloadedChapters = const {},
+  });
 
   @override
   State<StoryDetailsScreen> createState() => _StoryDetailsScreenState();
@@ -39,6 +46,10 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     final String badgeText = story.isComic ? 'Comic' : 'Novel';
     final String storygroup = story.isComic ? 'Episodes' : 'Chapters';
     final String storyunit = story.isComic ? 'Episode' : 'Chapter';
+    final allChapters = List.generate(5, (i) => i + 1); // your chapter count
+    final chapters = widget.downloadedOnly
+        ? allChapters.where(widget.downloadedChapters.contains).toList()
+        : allChapters;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -81,34 +92,35 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                 fit: StackFit.expand,
                 children: [
                   // Blurred Cover Backdrop
-                  ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                  child: Image.asset(
-                    story.coverPath,
-                    fit: BoxFit.cover,
-                    cacheWidth: 300,
-                  ),
+                  ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                    child: Image.asset(
+                      story.coverPath,
+                      fit: BoxFit.cover,
+                      cacheWidth: 300,
+                    ),
                   ),
                   Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.45),
-                              AppColors.background.withValues(alpha: 0.92),
-                              AppColors.background,
-                            ],
-                            stops: const [0.0, 0.75, 0.96],
-                          ),
-                        ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.45),
+                          AppColors.background.withValues(alpha: 0.92),
+                          AppColors.background,
+                        ],
+                        stops: const [0.0, 0.75, 0.96],
                       ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: -1,
-                        height: 3,
-                        child: Container(color: AppColors.background),
-                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: -1,
+                    height: 3,
+                    child: Container(color: AppColors.background),
+                  ),
 
                   // Foreground Cover + Info
                   Positioned(
@@ -279,15 +291,15 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                       Text(
+                      Text(
                         storygroup,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       Text(
-                        '5 $storygroup',
+                        '${chapters.length} $storygroup',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppColors.secondaryText,
@@ -302,10 +314,11 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
           // 3. Webtoon-Style Episode List Cards
           SliverList(
             delegate: SliverChildBuilderDelegate((context, index) {
-              final chapterNum = index + 1;
+              final chapterNum = chapters[index];
               final bool isImageChapter = story.isComic
                   ? true
-                  : false;
+                  : (chapterNum == 3);
+
               return InkWell(
                 onTap: () => _openChapter(chapterNum, isImageChapter),
                 child: Container(
@@ -359,12 +372,12 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                               isImageChapter
+                              isImageChapter
                                   ? (story.isComic
                                         ? 'Visual Comic Chapter'
                                         : 'Designed Page Chapter')
                                   : 'Text Chapter • Nov 2026',
-                                  
+
                               style: TextStyle(
                                 fontSize: 12,
                                 color: AppColors.secondaryText,
@@ -386,7 +399,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                   ),
                 ),
               );
-            }, childCount: 5),
+            }, childCount: chapters.length),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
         ],

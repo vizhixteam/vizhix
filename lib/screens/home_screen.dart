@@ -5,6 +5,8 @@ import '../theme/app_text_styles.dart';
 import '../theme/app_colors.dart';
 import 'story_details_screen.dart';
 import 'category_screen.dart';
+import 'library_screen.dart';
+import 'story_reader_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -58,6 +60,18 @@ class _HomeScreenState extends State<HomeScreen> {
       'Slice of Life',
     ];
   }
+    final List<LibraryEntry> _libraryEntries = sampleLibraryEntries();
+
+  // Series the reader is in the middle of, most recently read first.
+  List<LibraryEntry> get _continueReading {
+    final reading = _libraryEntries.where((e) => e.isReading).toList()
+      ..sort(
+        (a, b) => (b.lastReadAt ?? DateTime(2000)).compareTo(
+          a.lastReadAt ?? DateTime(2000),
+        ),
+      );
+    return reading.take(10).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,11 +108,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     .toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
-    // Sample items for your horizontal Continue Reading row
-    final continueReadingList = [
-      ...dummyNovels.take(1),
-      ...dummyComics.take(1),
-    ];
 
     return Scaffold(
       appBar: AppBar(
@@ -135,16 +144,21 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
-          SizedBox(
+                    SizedBox(
             height: 140,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: continueReadingList.length,
-              itemBuilder: (context, index) {
-                final story = continueReadingList[index];
-                return _buildContinueReadingCard(story);
-              },
-            ),
+            child: _continueReading.isEmpty
+                ? Center(
+                    child: Text(
+                      'Start reading a series and it will appear here',
+                      style: TextStyle(color: AppColors.secondaryText),
+                    ),
+                  )
+                : ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _continueReading.length,
+                    itemBuilder: (context, index) =>
+                        _buildContinueReadingCard(_continueReading[index]),
+                  ),
           ),
 
           // Top Filter Pills: All | Novels | Comics
@@ -218,105 +232,133 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildContinueReadingCard(Story story) {
+    Widget _buildContinueReadingCard(LibraryEntry entry) {
+    final story = entry.story;
     final Color tagColor = story.isComic ? Colors.pinkAccent : Colors.amber;
     final String tagText = story.isComic ? 'Comic' : 'Novel';
-    final String storyunit = story.isComic ? 'Ep' : 'Ch';
+    final String unit = story.isComic ? 'Ep' : 'Ch';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: Container(
-        width: 350,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.asset(
-                story.coverPath,
-                width: 72,
-                height: 105,
-                fit: BoxFit.cover,
-                cacheWidth: 320,
+      child: GestureDetector(
+        onTap: () => _openDetails(story),
+        child: Container(
+          width: 350,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  story.coverPath,
+                  width: 72,
+                  height: 105,
+                  fit: BoxFit.cover,
+                  cacheWidth: 320,
+                ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tagColor,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        tagText,
+                        style: TextStyle(
+                          color: story.isComic ? Colors.white : Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                    decoration: BoxDecoration(
-                      color: tagColor,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      tagText,
-                      style: TextStyle(
-                        color: story.isComic ? Colors.white : Colors.black,
-                        fontSize: 10,
+                    const SizedBox(height: 6),
+                    Text(
+                      story.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ),
-
-                  const SizedBox(height: 6),
-                  Text(
-                    story.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${story.genre.join(' • ')} • $storyunit 4 / 20',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.secondaryText,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: 0.65,
-                      minHeight: 5,
-                      backgroundColor: AppColors.elevatedSurface,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.primary,
+                    const SizedBox(height: 4),
+                    Text(
+                      '${story.genre.join(' • ')} • $unit ${entry.currentChapter} / ${entry.totalChapters}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.secondaryText,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: entry.progress,
+                        minHeight: 5,
+                        backgroundColor: AppColors.elevatedSurface,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              GestureDetector(
+                onTap: () => _openReader(entry),
+                child: Container(
+                  width: 35,
+                  height: 35,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
                   ),
-                ],
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 24,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              width: 35,
-              height: 35,
-              decoration: const BoxDecoration(
-                color: AppColors.primary,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: 24,
-              ),
-            ),
-          ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openDetails(Story story) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: story)),
+    );
+  }
+
+  void _openReader(LibraryEntry entry) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoryReaderScreen(
+          story: entry.story,
+          chapterNumber: entry.currentChapter,
+          isImageChapter: entry.story.isComic,
         ),
       ),
     );
