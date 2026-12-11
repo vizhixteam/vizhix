@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../config/ad_ids.dart';
+import '../data/library_repository.dart';
+import '../models/library_entry.dart';
 import '../models/story_model.dart';
-import '../theme/app_text_styles.dart';
 import '../theme/app_colors.dart';
-import 'story_details_screen.dart';
 import 'category_screen.dart';
-import 'library_screen.dart';
+import '../theme/app_text_styles.dart';
+import '../widgets/novics_banner_ad.dart';
+import 'story_details_screen.dart';
 import 'story_reader_screen.dart';
+
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -60,17 +65,32 @@ class _HomeScreenState extends State<HomeScreen> {
       'Slice of Life',
     ];
   }
-    final List<LibraryEntry> _libraryEntries = sampleLibraryEntries();
 
   // Series the reader is in the middle of, most recently read first.
   List<LibraryEntry> get _continueReading {
-    final reading = _libraryEntries.where((e) => e.isReading).toList()
+    final reading = libraryRepository.entries.where((e) => e.isReading).toList()
       ..sort(
         (a, b) => (b.lastReadAt ?? DateTime(2000)).compareTo(
           a.lastReadAt ?? DateTime(2000),
         ),
       );
     return reading.take(10).toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    libraryRepository.addListener(_onLibraryChanged);
+  }
+
+  @override
+  void dispose() {
+    libraryRepository.removeListener(_onLibraryChanged);
+    super.dispose();
+  }
+
+  void _onLibraryChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -108,7 +128,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     .toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
-
     return Scaffold(
       appBar: AppBar(
         leadingWidth: 64,
@@ -130,6 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: ListView(
+        cacheExtent: 1000,
         children: [
           // Continue Reading (Your horizontal 350px card row)
           const Padding(
@@ -144,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
-                    SizedBox(
+          SizedBox(
             height: 140,
             child: _continueReading.isEmpty
                 ? Center(
@@ -188,8 +208,12 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildStoryRow(stories: newlyReleasedStories),
 
           // Banner Ad 1
-          const SizedBox(height: 16, width: 32),
-          _buildBannerAdPlaceholder(),
+          KeepAliveBannerAd(
+            adChild: NovicsBannerAd(
+              adUnitId: AdIds.homeBanner,
+              fixedSize: AdSize.banner,
+            ),
+          ),
 
           // Section 4: Category Filter & 3x3 Grid (max 9)
           _buildSectionHeader(
@@ -219,9 +243,12 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildStoryGrid(stories: categoryFilteredStories, maxItems: 9),
 
           // Banner Ad 2
-          const SizedBox(height: 16, width: 32),
-          _buildBannerAdPlaceholder(),
-
+          KeepAliveBannerAd(
+            adChild: NovicsBannerAd(
+              adUnitId: AdIds.homeBanner,
+              fixedSize: AdSize.banner,
+            ),
+          ),
           // Section 5: You May Also Like 3x5 Grid (max 15)
           _buildSectionHeader('You May Also Like'),
           _buildStoryGrid(stories: popularStories),
@@ -232,11 +259,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-    Widget _buildContinueReadingCard(LibraryEntry entry) {
+  Widget _buildContinueReadingCard(LibraryEntry entry) {
     final story = entry.story;
-    final Color tagColor = story.isComic ? Colors.pinkAccent : Colors.amber;
     final String tagText = story.isComic ? 'Comic' : 'Novel';
-    final String unit = story.isComic ? 'Ep' : 'Ch';
+    final String unit = story.isComic ? 'Episode' : 'Chapter';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -267,25 +293,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tagColor,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        tagText,
-                        style: TextStyle(
-                          color: story.isComic ? Colors.white : Colors.black,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
                     Text(
                       story.title,
                       maxLines: 1,
@@ -295,9 +302,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
-                      '${story.genre.join(' • ')} • $unit ${entry.currentChapter} / ${entry.totalChapters}',
+                      story.genre.join(' / '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.secondaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$tagText • $unit ${entry.currentChapter} / ${entry.totalChapters}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -506,27 +523,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
               )
-            else 
-            Text(
+            else
+              Text(
                 story.genre.join(' / '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
               ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBannerAdPlaceholder() {
-    return const SizedBox(
-      height: 90,
-      width: double.infinity,
-      child: Center(
-        child: Text(
-          'Banner Ad Placeholder',
-          style: TextStyle(color: AppColors.secondaryText),
         ),
       ),
     );

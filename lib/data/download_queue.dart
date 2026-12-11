@@ -75,4 +75,4 @@ class DownloadQueue extends ChangeNotifier {
     }
     super.dispose();
   }
-}
+}  

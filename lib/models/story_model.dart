@@ -1,4 +1,5 @@
 class Story {
+  final String id;
   final String title;
   final List<String>  genre;
   final String coverPath;
@@ -8,6 +9,7 @@ class Story {
   final int weeklyReads;
 
   const Story({
+    required this.id,
     required this.title,
     required this.genre,
     required this.coverPath,
@@ -20,6 +22,7 @@ class Story {
 
 final List<Story> dummyNovels = [
   Story(
+    id: 'ring',
     title: 'Fellowship of the Ring',
     genre: ['Fantasy', 'Adventure'],
     coverPath: 'assets/images/Novel_covers/thefellowshipofring.jpg',
@@ -28,6 +31,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 900,
   ),
   Story(
+    id: 'pride',
     title: 'Pride and Prejudice',
     genre: ['Romance'],
     coverPath: 'assets/images/Novel_covers/predgeandprodice.jpg',
@@ -36,6 +40,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 900,
   ),
   Story(
+    id: 'great',
     title: 'The Great Gatsby',
     genre: ['Sci-Fi', 'Adventure'],
     coverPath: 'assets/images/Novel_covers/thegreatgratsy.jpg',
@@ -44,6 +49,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 1000,
   ),
   Story(
+    id: 'bird',
     title: 'To Kill a Mockingbird',
     genre: ['Adventure', 'Historical'],
     coverPath: 'assets/images/Novel_covers/mockingbird.jpg',
@@ -52,6 +58,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 800,
   ),
   Story(
+    id: 'lostime',
     title: 'In Search of Lost Time',
     genre: ['Thriller', 'Romance'],
     coverPath: 'assets/images/Novel_covers/insearchoflasttime.jpg',
@@ -60,6 +67,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 1400,
   ),
   Story(
+    id: 'march',
     title: 'Middlemarch',
     genre: ['Action', 'Historical'],
     coverPath: 'assets/images/Novel_covers/middlemarch.jpg',
@@ -68,6 +76,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 800,
   ),
   Story(
+    id: 'moby',
     title: 'Moby Dick',
     genre: ['Comedy', 'Fantasy'],
     coverPath: 'assets/images/Novel_covers/mobydick.jpeg',
@@ -76,6 +85,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 1100,
   ),
   Story(
+    id: 'years',
     title: 'One Hundred Years of Solitude',
     genre: ['Horror', 'Romance'],
     coverPath: 'assets/images/Novel_covers/onehundredyearsofsoltide.jpg',
@@ -84,6 +94,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 1500,
   ),
   Story(
+    id: 'light',
     title: 'To the Lighthouse',
     genre: ['Historical', 'Adventure'],
     coverPath: 'assets/images/Novel_covers/tothelighthouse.jpg',
@@ -92,6 +103,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 500,
   ),
   Story(
+    id: '1984',
     title: '1984',
     genre: ['Fantasy', 'Sci-Fi'],
     coverPath: 'assets/images/Novel_covers/1984.jpg',
@@ -100,6 +112,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 900,
   ),
   Story(
+    id: 'beloved',
     title: 'Beloved',
     genre: ['Romance', 'Historical'],
     coverPath: 'assets/images/Novel_covers/beloved.jpg',
@@ -108,6 +121,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 1000,
   ),
   Story(
+    id: 'don',
     title: 'Don Quixote',
     genre: ['Sci-Fi', 'Comedy'],
     coverPath: 'assets/images/Novel_covers/donquichottie.jpg',
@@ -116,6 +130,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 1000,
   ),
   Story(
+    id: 'frank',
     title: 'Frankenstein',
     genre: ['Adventure', 'Horror'],
     coverPath: 'assets/images/Novel_covers/frankenkeln.jpeg',
@@ -124,6 +139,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 1400,
   ),
   Story(
+    id: 'ulysses',
     title: 'Ulysses',
     genre: ['Thriller', 'Romance'],
     coverPath: 'assets/images/Novel_covers/ulysses.jpg',
@@ -132,6 +148,7 @@ final List<Story> dummyNovels = [
     weeklyReads: 1300,
   ),
   Story(
+    id: 'thelord',
     title: 'The Lord of the Rings',
     genre: ['Action', 'Fantasy'],
     coverPath: 'assets/images/Novel_covers/thelordoftherings.gif',
@@ -143,6 +160,7 @@ final List<Story> dummyNovels = [
 
 final List<Story> dummyComics = [
   Story(
+    id: 'aot',
     title: 'Attack on Titan',
     genre: ['Action', 'Fantasy'],
     coverPath: 'assets/images/Manga_covers/aot_v1.webp',
@@ -152,6 +170,7 @@ final List<Story> dummyComics = [
     weeklyReads: 900,
   ),
    Story(
+    id: 'naruto',
     title: 'Naruto',
     genre: ['Fantasy', 'Action'],
     coverPath: 'assets/images/Manga_covers/naruto_v72.jpeg',
@@ -161,6 +180,7 @@ final List<Story> dummyComics = [
     weeklyReads: 1000,
   ),
   Story(
+    id: 'jjk',
     title: 'Jujutsu Kaisen',
     genre: ['Fantasy', 'Action'],
     coverPath: 'assets/images/Manga_covers/jjk_v1.jpeg',
@@ -170,6 +190,7 @@ final List<Story> dummyComics = [
     weeklyReads: 900,
   ),
   Story(
+    id: 'look',
     title: 'Lookism',
     genre: ['Comedy', 'Fantasy'],
     coverPath: 'assets/images/Manhwa_covers/look_v16.jpeg',
@@ -179,6 +200,7 @@ final List<Story> dummyComics = [
     weeklyReads: 900,
   ),
    Story(
+    id: 'sl',
     title: 'Solo Leveling',
     genre: ['Action', 'Fantasy'],
     coverPath: 'assets/images/Manhwa_covers/sl_v7.jpg',
@@ -188,6 +210,7 @@ final List<Story> dummyComics = [
     weeklyReads: 1000,
   ),
   Story(
+    id: 'tog',
     title: 'Tower of God',
     genre: ['Fantasy', 'Action'],
     coverPath: 'assets/images/Manhwa_covers/tog_v10.jpg',
@@ -197,6 +220,7 @@ final List<Story> dummyComics = [
     weeklyReads: 900,
   ),
   Story(
+    id: 'batman',
     title: 'Batman',
     genre: ['Thriller', 'Sci-Fi'],
     coverPath: 'assets/images/Comic_covers/batman_v1.jpg',
@@ -206,6 +230,7 @@ final List<Story> dummyComics = [
     weeklyReads: 800,
   ),
   Story(
+    id: 'maus',
     title: 'Maus',
     genre: ['Slice of Life', 'Historical'],
     coverPath: 'assets/images/Comic_covers/maus_v1.jpg',
@@ -215,6 +240,7 @@ final List<Story> dummyComics = [
     weeklyReads: 900,
   ),
   Story(
+    id: 'watch',
     title: 'Watchman',
     genre: ['Horror', 'Thriller'],
     coverPath: 'assets/images/Comic_covers/watchman_v1.jpg',
@@ -224,6 +250,7 @@ final List<Story> dummyComics = [
     weeklyReads: 1000,
   ),
   Story(
+    id: 'devi',
     title: 'Devi',
     genre: ['Sci-Fi', 'Romance'],
     coverPath: 'assets/images/Chithirakathai_cover/devi.jpg',
@@ -233,6 +260,7 @@ final List<Story> dummyComics = [
     weeklyReads: 900,
   ),
   Story(
+    id: 'mayavi',
     title: 'Mayavi',
     genre: ['Comedy', 'Fantasy'],
     coverPath: 'assets/images/Chithirakathai_cover/mayavi.jpeg',
@@ -242,6 +270,7 @@ final List<Story> dummyComics = [
     weeklyReads: 900,
   ),
   Story(
+    id: 'shiva',
     title: 'Shiva',
     genre: ['Slice of Life', 'Historical'],
     coverPath: 'assets/images/Chithirakathai_cover/shiva.jpg',
@@ -251,6 +280,7 @@ final List<Story> dummyComics = [
     weeklyReads: 1500,
   ),
   Story(
+    id: 'texwiller',
     title: 'Tex Willer',
     genre: ['Thriller', 'Sci-Fi'],
     coverPath: 'assets/images/Chithirakathai_cover/tex_willer.jpg',

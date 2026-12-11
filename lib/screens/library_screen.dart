@@ -1,21 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../data/download_queue.dart';
+import '../data/library_repository.dart';
+import '../models/library_entry.dart';
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import 'story_details_screen.dart';
 import 'story_reader_screen.dart';
-import '../data/download_queue.dart';
-
-enum LibraryFilter {
-  reading('Reading'),
-  bookmarks('Bookmarks'),
-  downloads('Downloads'),
-  completed('Completed');
-
-  final String label;
-  const LibraryFilter(this.label);
-}
 
 enum _SortMode {
   recent('Latest first'),
@@ -24,86 +16,6 @@ enum _SortMode {
   final String label;
   const _SortMode(this.label);
 }
-
-class LibraryEntry {
-  final Story story;
-  final int currentChapter; // 0 means not opened yet
-  final int totalChapters;
-  bool isBookmarked;
-  final Set<int> downloadedChapters; // e.g. {1, 2, 3}
-  final DateTime? lastReadAt;
-  DateTime? bookmarkedAt;
-  final DateTime? downloadedAt; // when the most recent chapter was saved
-  final DateTime? completedAt;
-
-  LibraryEntry({
-    required this.story,
-    required this.currentChapter,
-    required this.totalChapters,
-    required this.isBookmarked,
-    this.downloadedChapters = const {},
-    this.lastReadAt,
-    this.bookmarkedAt,
-    this.downloadedAt,
-    this.completedAt,
-  });
-
-  bool get isDownloaded => downloadedChapters.isNotEmpty;
-
-  double get progress =>
-      totalChapters == 0 ? 0 : (currentChapter / totalChapters).clamp(0.0, 1.0);
-
-  bool get isCompleted => totalChapters > 0 && currentChapter >= totalChapters;
-
-  bool get isReading => currentChapter > 0 && !isCompleted;
-
-  bool matches(LibraryFilter filter) {
-    return switch (filter) {
-      LibraryFilter.reading => isReading,
-      LibraryFilter.bookmarks => isBookmarked,
-      LibraryFilter.downloads => isDownloaded,
-      LibraryFilter.completed => isCompleted,
-    };
-  }
-}
-
-// Sample data. Replace with your saved reading state when you have it.
-List<LibraryEntry> sampleLibraryEntries() {
-  final stories = [...dummyNovels, ...dummyComics];
-  final now = DateTime.now();
-
-  const samples = [
-    (current: 4, total: 12, bookmarked: true, downloads: {1, 2, 3}),
-    (current: 12, total: 12, bookmarked: false, downloads: {10, 11, 12}),
-    (current: 0, total: 8, bookmarked: true, downloads: {1, 2}),
-    (current: 3, total: 10, bookmarked: false, downloads: {1, 2, 3, 4}),
-    (current: 20, total: 20, bookmarked: false, downloads: <int>{}),
-  ];
-
-  return [
-    for (var i = 0; i < stories.length; i++)
-      () {
-        final s = samples[i % samples.length];
-        return LibraryEntry(
-          story: stories[i],
-          currentChapter: s.current,
-          totalChapters: s.total,
-          isBookmarked: s.bookmarked,
-          downloadedChapters: s.downloads,
-          lastReadAt: now.subtract(Duration(hours: i * 5)),
-          bookmarkedAt: now.subtract(Duration(days: i * 2)),
-          downloadedAt: s.downloads.isEmpty
-              ? null
-              : now.subtract(Duration(days: i * 3)),
-          completedAt: s.current >= s.total
-              ? now.subtract(Duration(days: i))
-              : null,
-        );
-      }(),
-  ];
-}
-
-// Sample data. Replace with your real download queue later.
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -115,17 +27,32 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   LibraryFilter _filter = LibraryFilter.reading;
   _SortMode _sortMode = _SortMode.recent;
-  final List<LibraryEntry> _entries = sampleLibraryEntries();
 
-  // Delete mode
+  // Delete mode (stores series ids, which survive reloads)
   bool _selecting = false;
-  final Set<LibraryEntry> _selected = {};
+  final Set<String> _selected = {};
+
+  @override
+  void initState() {
+    super.initState();
+    libraryRepository.addListener(_onLibraryChanged);
+  }
+
+  @override
+  void dispose() {
+    libraryRepository.removeListener(_onLibraryChanged);
+    super.dispose();
+  }
+
+  void _onLibraryChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     final visible = _sortFor(
       _filter,
-      _entries.where((e) => e.matches(_filter)).toList(),
+      libraryRepository.entries.where((e) => e.matches(_filter)).toList(),
     );
 
     return Scaffold(
@@ -418,7 +345,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _toggleSelect(LibraryEntry entry) {
     setState(() {
-      if (!_selected.remove(entry)) _selected.add(entry);
+      final id = entry.story.id;
+      if (!_selected.remove(id)) _selected.add(id);
     });
   }
 
@@ -450,8 +378,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     if (confirmed != true || !mounted) return;
 
+    await libraryRepository.removeSeries({..._selected});
+
+    if (!mounted) return;
     setState(() {
-      _entries.removeWhere(_selected.contains);
       _selected.clear();
       _selecting = false;
     });
@@ -460,12 +390,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   // ---------- Bookmarks ----------
 
   void _toggleBookmark(LibraryEntry entry) {
-    setState(() {
-      entry.isBookmarked = !entry.isBookmarked;
-      entry.bookmarkedAt = entry.isBookmarked
-          ? DateTime.now()
-          : entry.bookmarkedAt;
-    });
+    libraryRepository.toggleBookmark(entry);
   }
 
   // ---------- Filter pills ----------
@@ -513,8 +438,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Widget _buildEntryCard(LibraryEntry entry) {
     final story = entry.story;
-    final accent = story.isComic ? AppColors.comics : AppColors.novels;
-    final onAccent = story.isComic ? AppColors.pureWhite : Colors.black;
     final typeLabel = story.isComic ? 'Comic' : 'Novel';
     final unit = story.isComic ? 'Episodes' : 'Chapters';
     final filter = _filter;
@@ -535,7 +458,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             // Checkbox (delete mode only)
             if (_selecting) ...[
               Checkbox(
-                value: _selected.contains(entry),
+                value: _selected.contains(story.id),
                 activeColor: AppColors.primary,
                 onChanged: (_) => _toggleSelect(entry),
               ),
@@ -560,8 +483,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _pill(typeLabel, accent, onAccent),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 12),
                   Text(
                     story.title,
                     maxLines: 2,
@@ -602,7 +524,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: LinearProgressIndicator(
@@ -700,24 +622,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _pill(String text, Color background, Color foreground) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: foreground,
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
         ),
       ),
     );

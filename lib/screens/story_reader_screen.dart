@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+
+import '../config/ad_ids.dart';
+import '../widgets/novics_banner_ad.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
@@ -503,7 +507,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                           Text(
+                          Text(
                             'Next $storyunit',
                             style: TextStyle(
                               fontSize: 16,
@@ -530,25 +534,13 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           const SizedBox(height: 24),
 
           // Advertisement placeholder
-          Text(
-            'Advertisement',
-            style: TextStyle(fontSize: 14, color: AppColors.secondaryText),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            height: 250,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Center(
-              child: Text(
-                'Banner Ad Placeholder',
-                style: TextStyle(color: AppColors.secondaryText),
-              ),
+          Center(
+            child: NovicsBannerAd(
+              adUnitId: AdIds.readerBanner,
+              fixedSize: AdSize.mediumRectangle,
             ),
           ),
+
           const SizedBox(height: 24),
 
           // More by creator
