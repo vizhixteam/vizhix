@@ -26,44 +26,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final List<String> _bookTypes = ['All', 'Novels', 'Comics'];
 
-  List<String> get _categories {
-    if (_selectedBookType == 'Novels') {
-      return const [
-        'All',
-        'Fantasy',
-        'Romance',
-        'Sci-Fi',
-        'Comedy',
-        'Slice of Life',
-        'Thriller',
-        'Action',
-        'Horror',
-      ];
+  List<String> _availableCategories(List<Story> stories) {
+    final counts = <String, int>{};
+    for (final s in stories) {
+      for (final g in s.genre) {
+        counts[g] = (counts[g] ?? 0) + 1;
+      }
     }
-    if (_selectedBookType == 'Comics') {
-      return const [
-        'All',
-        'Action',
-        'Fantasy',
-        'Romance',
-        'Comedy',
-        'Slice of Life',
-        'Sci-Fi',
-        'Horror',
-        'Thriller',
-      ];
-    }
-    return const [
-      'All',
-      'Fantasy',
-      'Romance',
-      'Action',
-      'Comedy',
-      'Sci-Fi',
-      'Thriller',
-      'Horror',
-      'Slice of Life',
-    ];
+
+    final sorted = counts.keys.toList()
+      ..sort((a, b) {
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount != 0 ? byCount : a.compareTo(b);
+      });
+
+    return ['All', ...sorted];
   }
 
   // Series the reader is in the middle of, most recently read first.
@@ -104,6 +81,8 @@ class _HomeScreenState extends State<HomeScreen> {
         : _selectedBookType == 'Novels'
         ? allStories.where((s) => !s.isComic).toList()
         : allStories.where((s) => s.isComic).toList();
+
+    final categories = _availableCategories(typeFilteredStories);
 
     // 3. Sort sections automatically
     final newlyReleasedStories = [...typeFilteredStories]
@@ -150,7 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: ListView(
         cacheExtent: 1000,
-        children: [
+         children: [
           // Continue Reading (Your horizontal 350px card row)
           const Padding(
             padding: EdgeInsets.only(
@@ -222,8 +201,10 @@ class _HomeScreenState extends State<HomeScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                      AllComicsScreen(initialCategory: _selectedCategory),
+                  builder: (_) => AllCategoryScreen(
+                    initialCategory: _selectedCategory,
+                    initialBookType: _selectedBookType,
+                  ),
                 ),
               );
             },
@@ -233,9 +214,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.only(left: 16, bottom: 16, right: 8),
-              itemCount: _categories.length,
+              itemCount: categories.length,
               itemBuilder: (context, index) {
-                final category = _categories[index];
+                final category = categories[index];
                 return _categoryButton(category, _selectedCategory == category);
               },
             ),
@@ -243,12 +224,13 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildStoryGrid(stories: categoryFilteredStories, maxItems: 9),
 
           // Banner Ad 2
-          KeepAliveBannerAd(
-            adChild: NovicsBannerAd(
-              adUnitId: AdIds.homeBanner,
-              fixedSize: AdSize.banner,
+          if (categoryFilteredStories.length > 6)
+            KeepAliveBannerAd(
+              adChild: NovicsBannerAd(
+                adUnitId: AdIds.homeBanner,
+                fixedSize: AdSize.banner,
+              ),
             ),
-          ),
           // Section 5: You May Also Like 3x5 Grid (max 15)
           _buildSectionHeader('You May Also Like'),
           _buildStoryGrid(stories: popularStories),
@@ -552,6 +534,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: () {
         setState(() {
           _selectedBookType = title;
+          _selectedCategory = 'All';
         });
       },
       child: _buildChipContainer(title, selected),

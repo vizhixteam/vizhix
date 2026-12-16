@@ -5,34 +5,29 @@ import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
-class AllComicsScreen extends StatefulWidget {
+class AllCategoryScreen extends StatefulWidget {
   final String initialCategory;
+  final String initialBookType; // 'All', 'Novels', or 'Comics'
 
-  const AllComicsScreen({super.key, this.initialCategory = 'All'});
+  const AllCategoryScreen({
+    super.key,
+    this.initialCategory = 'All',
+    this.initialBookType = 'All',
+  });
 
   @override
-  State<AllComicsScreen> createState() => _AllComicScreenState();
+  State<AllCategoryScreen> createState() => _AllCategoryScreenState();
 }
 
-class _AllComicScreenState extends State<AllComicsScreen> {
+class _AllCategoryScreenState extends State<AllCategoryScreen> {
   late String _selectedCategory;
-
-  final List<String> _categories = [
-    'All',
-    'Action',
-    'Fantasy',
-    'Romance',
-    'Comedy',
-    'Slice of Life',
-    'Sci-Fi',
-    'Horror',
-    'Thriller',
-  ];
+  late String _selectedBookType;
 
   @override
   void initState() {
     super.initState();
     _selectedCategory = widget.initialCategory;
+    _selectedBookType = widget.initialBookType;
   }
 
   @override
@@ -40,10 +35,19 @@ class _AllComicScreenState extends State<AllComicsScreen> {
     // Shows ALL matching comics (no 15-item cap here).
     // Copy the list before sorting so the global dummyComics list isn't reordered.
     final List<Story> allStories = [...dummyNovels, ...dummyComics];
+
+    final List<Story> typeFiltered = _selectedBookType == 'All'
+        ? allStories
+        : _selectedBookType == 'Novels'
+        ? allStories.where((s) => !s.isComic).toList()
+        : allStories.where((s) => s.isComic).toList();
+
+    final categories = _availableCategories(typeFiltered);
+
     final filteredTopics =
         (_selectedCategory == 'All'
-              ? allStories
-              : allStories
+              ? typeFiltered
+              : typeFiltered
                     .where((s) => s.genre.contains(_selectedCategory))
                     .toList())
           ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
@@ -68,9 +72,9 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                 bottom: 8,
                 right: 8,
               ),
-              itemCount: _categories.length,
+              itemCount: categories.length,
               itemBuilder: (context, index) {
-                final category = _categories[index];
+                final category = categories[index];
                 final isSelected = _selectedCategory == category;
                 return GestureDetector(
                   onTap: () => setState(() => _selectedCategory = category),
@@ -147,43 +151,6 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                                       cacheWidth: 360,
                                     ),
                                   ),
-                                  Positioned(
-                                    top: 8,
-                                    left: 8,
-                                    child: Builder(
-                                      builder: (context) {
-                                        final Color badgeColor = topic.isComic
-                                            ? Colors.pinkAccent
-                                            : Colors.amber;
-                                        final String badgeLabel = topic.isComic
-                                            ? 'Comic'
-                                            : 'Novel';
-
-                                        return Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: badgeColor,
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            badgeLabel,
-                                            style: TextStyle(
-                                              color: topic.isComic
-                                                  ? Colors.white
-                                                  : Colors.black,
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -201,15 +168,26 @@ class _AllComicScreenState extends State<AllComicsScreen> {
                               ),
                             ),
                             const SizedBox(height: 2.25),
-                            Text(
-                              topic.genre.join(' / '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.secondaryText,
+                            if (_selectedBookType == 'All')
+                              Text(
+                                '${topic.isComic ? 'Comic' : 'Novel'} • ${topic.genre.first}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.secondaryText,
+                                ),
+                              )
+                            else
+                              Text(
+                                topic.genre.join(' / '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.secondaryText,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       );
@@ -219,5 +197,22 @@ class _AllComicScreenState extends State<AllComicsScreen> {
         ],
       ),
     );
+  }
+
+  List<String> _availableCategories(List<Story> stories) {
+    final counts = <String, int>{};
+    for (final s in stories) {
+      for (final g in s.genre) {
+        counts[g] = (counts[g] ?? 0) + 1;
+      }
+    }
+
+    final sorted = counts.keys.toList()
+      ..sort((a, b) {
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount != 0 ? byCount : a.compareTo(b);
+      });
+
+    return ['All', ...sorted];
   }
 }

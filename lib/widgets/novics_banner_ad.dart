@@ -16,7 +16,6 @@ class NovicsBannerAd extends StatefulWidget {
 
 class _NovicsBannerAdState extends State<NovicsBannerAd> {
   BannerAd? _bannerAd;
-  AdSize? _adSize;
   bool _isLoaded = false;
   bool _hasFailed = false;
   bool _isRequesting = false;
@@ -37,7 +36,7 @@ class _NovicsBannerAdState extends State<NovicsBannerAd> {
     final double screenWidth = MediaQuery.of(context).size.width;
 
     final AdSize? adaptive = widget.fixedSize == null
-        ? await AdSize.getCurrentOrientationInlineAdaptiveBannerAdSize(
+        ? AdSize.getCurrentOrientationInlineAdaptiveBannerAdSize(
             screenWidth.truncate() - 32, // 16px margin on each side
           )
         : null;
@@ -45,7 +44,6 @@ class _NovicsBannerAdState extends State<NovicsBannerAd> {
     if (!mounted) return;
 
     final AdSize size = widget.fixedSize ?? adaptive ?? AdSize.banner;
-    setState(() => _adSize = size);
 
     final banner = BannerAd(
       adUnitId: widget.adUnitId,
@@ -63,19 +61,19 @@ class _NovicsBannerAdState extends State<NovicsBannerAd> {
           });
         },
         onAdFailedToLoad: (ad, error) {
-    ad.dispose();
-    if (!mounted) return;
+          ad.dispose();
+          if (!mounted) return;
 
-    if (_retryCount < _maxRetries) {
-      _retryCount++;
-      _isRequesting = false;
-      Future.delayed(const Duration(seconds: 10), () {
-        if (mounted && _bannerAd == null) _loadAd();
-      });
-    } else {
-      setState(() => _hasFailed = true);
-    }
-  },
+          if (_retryCount < _maxRetries) {
+            _retryCount++;
+            _isRequesting = false;
+            Future.delayed(const Duration(seconds: 10), () {
+              if (mounted && _bannerAd == null) _loadAd();
+            });
+          } else {
+            setState(() => _hasFailed = true);
+          }
+        },
       ),
     );
 
@@ -88,7 +86,7 @@ class _NovicsBannerAdState extends State<NovicsBannerAd> {
     super.dispose();
   }
 
-    @override
+  @override
   Widget build(BuildContext context) {
     // Show nothing until an ad has loaded, so there's no trace when it fails
     if (!_isLoaded || _bannerAd == null) return const SizedBox.shrink();
@@ -110,7 +108,7 @@ class _NovicsBannerAdState extends State<NovicsBannerAd> {
           SizedBox(
             width: _bannerAd!.size.width.toDouble(),
             height: _bannerAd!.size.height.toDouble(),
-            child: AdWidget(ad: _bannerAd!), 
+            child: AdWidget(ad: _bannerAd!),
           ),
         ],
       ),

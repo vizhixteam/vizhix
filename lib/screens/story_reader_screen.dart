@@ -1,17 +1,59 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:gal/gal.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../config/ad_ids.dart';
-import '../widgets/novics_banner_ad.dart';
-
+import '../data/download_queue.dart';
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
+import '../widgets/novics_banner_ad.dart';
 
 const String _sampleNovelText =
     'The wind carried the scent of rain across the quiet valley as the gates of the ancient archive finally swung open. For generations, storytellers had whispered of worlds bound between ink and imagination, waiting for someone bold enough to turn the first page.\n\n'
     'Every step inside echoed softly against towering stone pillars carved with forgotten emblems. In the center of the hall rested a single glowing manuscript, its pages shifting gently as if breathing on their own.\n\n'
     'Outside, distant thunder rolled over the ridge, illuminating the stained-glass dome in flashes of violet and gold. Whatever awaited beyond the threshold would change everything they thought they knew.\n\n'
     'Whether this journey would end in triumph or peril remained unwritten—but there was no turning back now.';
+
+// Dark reading themes only, so the end-of-chapter section stays readable.
+const List<({String name, Color bg, Color text})> _readerThemes = [
+  (name: 'Dark', bg: Color(0xFF121214), text: Color(0xFFE4E4E7)),
+  (name: 'Sepia', bg: Color(0xFFF4ECD8), text: Color(0xFF3B3126)),
+  (name: 'Light', bg: Color(0xFFFAF9F6), text: Color(0xFF1C1C1E)),
+  (name: 'OLED', bg: Color(0xFF000000), text: Color(0xFFD1D1D6)),
+];
+
+enum _ReaderMenu { share, download, saveImage }
+
+class ReaderComment {
+  final String id;
+  final String user;
+  final String time;
+  final String text;
+  final int? percent; // reading position when posted, null if untagged
+  final String? replyTo; // name of the person this replies to
+  int likes;
+  bool isLiked;
+  bool repliesOpen;
+  final List<ReaderComment> replies;
+
+  ReaderComment({
+    required this.id,
+    required this.user,
+    required this.time,
+    required this.text,
+    this.percent,
+    this.replyTo,
+    this.likes = 0,
+    this.isLiked = false,
+    this.repliesOpen = false,
+    List<ReaderComment>? replies,
+  }) : replies = replies ?? [];
+}
 
 class StoryReaderScreen extends StatefulWidget {
   final Story story;
@@ -35,26 +77,57 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   static const _bottomBarSpace = 100.0;
   static const _horizontalPadding = 22.0;
 
-  // Comic pages (replace with real chapter pages later).
-
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _completionKey = GlobalKey();
+  final GlobalKey _captureKey = GlobalKey();
   final TextEditingController _commentController = TextEditingController();
 
   bool _showOverlay = true;
+  bool _capturing = false; // true only while a comic page is being saved
   double _scrollProgress = 0.0;
   double _fontSize = 17.5;
+  int _themeIndex = 0;
   bool _isFollowing = false;
   bool _isLiked = false;
   bool _isNavigatingNext = false;
 
-  final List<Map<String, String>> _sampleComments = [
-    {
-      'user': 'Arjun.K',
-      'time': '2h ago',
-      'text': 'That ending twist game me chills!',
-    },
+  final List<ReaderComment> _sampleComments = [
+    ReaderComment(
+      id: 'c1',
+      user: 'Arjun.K',
+      time: '2h ago',
+      text: 'That ending twist game me chills!',
+      percent: 35,
+      likes: 4,
+      replies: [
+        ReaderComment(
+          id: 'c1r1',
+          user: 'Mira',
+          time: '1h ago',
+          text: 'Same, I did not see it coming.',
+          replyTo: 'Arjun.K',
+          likes: 1,
+        ),
+      ],
+    ),
   ];
+
+  /// Top-level comments plus all replies, for the "Comments (n)" headings.
+  int get _totalComments =>
+      _sampleComments.fold(0, (sum, c) => sum + 1 + c.replies.length);
+
+  void _toggleLike(ReaderComment c, [StateSetter? refreshSheet]) {
+    setState(() {
+      c.isLiked = !c.isLiked;
+      c.likes += c.isLiked ? 1 : -1;
+    });
+    refreshSheet?.call(() {});
+  }
+
+  ({String name, Color bg, Color text}) get _readerTheme =>
+      _readerThemes[_themeIndex];
+
+  String get _unit => widget.story.isComic ? 'Episode' : 'Chapter';
 
   @override
   void initState() {
@@ -75,37 +148,33 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   void _updateProgress() {
     if (!_scrollController.hasClients) return;
 
-    final completionContext = _completionKey.currentContext;
-    final completionBox = completionContext?.findRenderObject() as RenderBox?;
-    final completionOffset = completionBox?.localToGlobal(Offset.zero).dy;
+    final max = _scrollController.position.maxScrollExtent;
+    final next = max <= 0
+        ? 0.0
+        : (_scrollController.offset / max).clamp(0.0, 1.0);
 
-    final targetScrollOffset = completionOffset == null
-        ? _scrollController.position.maxScrollExtent
-        : _scrollController.offset + completionOffset;
-
-    if (targetScrollOffset <= 0) {
-      if (_scrollProgress != 0) {
-        setState(() => _scrollProgress = 0);
-      }
-      return;
-    }
-
-    final nextProgress = (_scrollController.offset / targetScrollOffset).clamp(
-      0.0,
-      1.0,
-    );
-
-    if ((nextProgress - _scrollProgress).abs() < 0.001) return;
-
-    setState(() => _scrollProgress = nextProgress);
+    if ((next - _scrollProgress).abs() < 0.001) return;
+    setState(() => _scrollProgress = next);
   }
 
   /// Progress for the bottom bar strip (scroll-based for novels and comics).
   double get _progress => _scrollProgress;
 
   /// Novels have no fixed pages, so the bottom bar shows a percentage.
-  String get _pageLabel {
-    return '${(_scrollProgress * 100).toInt()}%';
+  String get _pageLabel => '${(_scrollProgress * 100).toInt()}%';
+
+  /// Scrolls the reader to a saved percentage of the chapter.
+  void _jumpToPercent(int percent) {
+    if (!_scrollController.hasClients) return;
+
+    final max = _scrollController.position.maxScrollExtent;
+    final target = (percent / 100) * max;
+
+    _scrollController.animateTo(
+      target.clamp(0.0, max),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   // ---------- Navigation ----------
@@ -137,6 +206,164 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     });
   }
 
+  // ---------- Top-right menu actions ----------
+
+  Future<void> _onMenuSelected(_ReaderMenu action) async {
+    switch (action) {
+      case _ReaderMenu.share:
+        await _share();
+      case _ReaderMenu.download:
+        _download();
+      case _ReaderMenu.saveImage:
+        await _saveImage();
+    }
+  }
+
+  Future<void> _share() async {
+    await SharePlus.instance.share(
+      ShareParams(
+        text:
+            'Reading ${widget.story.title}, $_unit ${widget.chapterNumber} on Novics',
+      ),
+    );
+  }
+
+  void _download() {
+    downloadQueue.add(widget.story, widget.chapterNumber);
+    _snack('Downloading $_unit ${widget.chapterNumber}');
+  }
+
+  /// Captures the visible comic page with the watermark and saves it to the gallery.
+  Future<void> _saveImage() async {
+    setState(() => _capturing = true);
+    await WidgetsBinding.instance.endOfFrame;
+
+    final bytes = await _captureVisible();
+
+    if (mounted) setState(() => _capturing = false);
+
+    if (bytes == null) {
+      _snack('Could not capture the page');
+      return;
+    }
+
+    try {
+      await Gal.putImageBytes(bytes);
+      _snack('Saved to gallery');
+    } catch (_) {
+      _snack('Could not save the image');
+    }
+  }
+
+  Future<Uint8List?> _captureVisible() async {
+    final boundary =
+        _captureKey.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
+    if (boundary == null) return null;
+
+    final image = await boundary.toImage(pixelRatio: 2.0);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data?.buffer.asUint8List();
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  // ---------- Reading style sheet (novels) ----------
+
+  void _openThemeSheet() {
+    final accent = AppColors.novels;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Reading style',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    for (var i = 0; i < _readerThemes.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: GestureDetector(
+                          onTap: () {
+                            setState(() => _themeIndex = i);
+                            setSheetState(() {});
+                          },
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: _readerThemes[i].bg,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: _themeIndex == i
+                                    ? accent
+                                    : Colors.white24,
+                                width: 2,
+                              ),
+                            ),
+                            child: Text(
+                              'Aa',
+                              style: TextStyle(
+                                color: _readerThemes[i].text,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Text('Text size'),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.text_decrease_rounded),
+                      onPressed: _fontSize > 14
+                          ? () {
+                              _changeFont(-1.5);
+                              setSheetState(() {});
+                            }
+                          : null,
+                    ),
+                    Text(_fontSize.toStringAsFixed(1)),
+                    IconButton(
+                      icon: const Icon(Icons.text_increase_rounded),
+                      onPressed: _fontSize < 26
+                          ? () {
+                              _changeFont(1.5);
+                              setSheetState(() {});
+                            }
+                          : null,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // ---------- Build ----------
 
   @override
@@ -144,9 +371,9 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     final Color accentColor = widget.story.isComic
         ? AppColors.comics
         : AppColors.novels;
-    final String storyunit = widget.story.isComic ? 'Episode' : 'Chapter';
+
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: widget.isImageChapter ? Colors.black : _readerTheme.bg,
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
@@ -169,7 +396,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                 top: MediaQuery.of(context).padding.top + 4,
                 bottom: 8,
                 left: 8,
-                right: 12,
+                right: 4,
               ),
               decoration: BoxDecoration(
                 color: AppColors.surface.withValues(alpha: 0.95),
@@ -203,7 +430,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                           ),
                         ),
                         Text(
-                          '$storyunit ${widget.chapterNumber}',
+                          '$_unit ${widget.chapterNumber}',
                           style: TextStyle(
                             fontSize: 12,
                             color: accentColor,
@@ -214,19 +441,39 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                     ),
                   ),
 
-                  // Font size controls (novels only)
-                  if (!widget.isImageChapter) ...[
+                  // Novels: background and text color, and text size
+                  if (!widget.isImageChapter)
                     IconButton(
-                      icon: const Icon(Icons.text_decrease_rounded, size: 20),
-                      onPressed: _fontSize > 14
-                          ? () => _changeFont(-1.5)
-                          : null,
+                      icon: const Icon(Icons.palette_outlined, size: 20),
+                      tooltip: 'Reading style',
+                      onPressed: _openThemeSheet,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.text_increase_rounded, size: 20),
-                      onPressed: _fontSize < 26 ? () => _changeFont(1.5) : null,
-                    ),
-                  ],
+
+                  // Both: Share and Download. Comics also get Save image.
+                  PopupMenuButton<_ReaderMenu>(
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    tooltip: 'More',
+                    color: AppColors.elevatedSurface,
+                    onSelected: _onMenuSelected,
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: _ReaderMenu.share,
+                        child: _MenuRow(Icons.share_outlined, 'Share'),
+                      ),
+                      const PopupMenuItem(
+                        value: _ReaderMenu.download,
+                        child: _MenuRow(Icons.download_outlined, 'Download'),
+                      ),
+                      if (widget.isImageChapter)
+                        const PopupMenuItem(
+                          value: _ReaderMenu.saveImage,
+                          child: _MenuRow(
+                            Icons.photo_camera_outlined,
+                            'Save image',
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -268,12 +515,25 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      IconButton(
-                        icon: Icon(
-                          _isLiked ? Icons.favorite : Icons.favorite_border,
-                          color: _isLiked ? Colors.redAccent : Colors.white,
-                        ),
-                        onPressed: () => setState(() => _isLiked = !_isLiked),
+                      Row(
+                        children: [
+                          IconButton(
+                            icon: Icon(
+                              _isLiked ? Icons.favorite : Icons.favorite_border,
+                              color: _isLiked ? Colors.redAccent : Colors.white,
+                            ),
+                            onPressed: () =>
+                                setState(() => _isLiked = !_isLiked),
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.mode_comment_outlined,
+                              color: Colors.white,
+                            ),
+                            tooltip: 'Comments',
+                            onPressed: () => _showComments(accentColor),
+                          ),
+                        ],
                       ),
                       Text(
                         _pageLabel,
@@ -320,26 +580,56 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
       widget.story.coverPath,
     ];
 
-    return InteractiveViewer(
-      minScale: 1.0,
-      maxScale: 3.0,
-      child: ListView(
-        controller: _scrollController,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        padding: EdgeInsets.zero,
+    return RepaintBoundary(
+      key: _captureKey,
+      child: Stack(
         children: [
-          ...samplePages.map(
-            (pagePath) => Image.asset(
-              pagePath,
-              width: double.infinity,
-              fit: BoxFit.fitWidth,
-              cacheWidth: 1080,
+          Positioned.fill(
+            child: ListView(
+              controller: _scrollController,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: EdgeInsets.zero,
+              children: [
+                ...samplePages.map(
+                  (pagePath) => Image.asset(
+                    pagePath,
+                    width: double.infinity,
+                    fit: BoxFit.fitWidth,
+                    cacheWidth: 1080,
+                  ),
+                ),
+                _buildEndOfChapterSection(accentColor),
+              ],
             ),
           ),
-          _buildEndOfChapterSection(accentColor),
+          // Watermark appears only in the saved image
+          if (_capturing) _watermark(),
         ],
+      ),
+    );
+  }
+
+  Widget _watermark() {
+    return Positioned(
+      right: 12,
+      bottom: 12,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.black54,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Text(
+          'Novics',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
       ),
     );
   }
@@ -351,29 +641,35 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
     return GestureDetector(
       onTap: _toggleOverlay,
-      child: ListView(
-        controller: _scrollController,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        padding: EdgeInsets.fromLTRB(
-          _horizontalPadding,
-          mq.padding.top + _topBarSpace,
-          _horizontalPadding,
-          mq.padding.bottom + _bottomBarSpace,
-        ),
-        children: [
-          Text(
-            _sampleNovelText,
-            style: TextStyle(
-              fontSize: _fontSize,
-              height: 1.8,
-              color: AppColors.primaryText,
+      child: DefaultTextStyle(
+        style: TextStyle(color: _readerTheme.text),
+        child: IconTheme(
+          data: IconThemeData(color: _readerTheme.text),
+          child: ListView(
+            controller: _scrollController,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
             ),
+            padding: EdgeInsets.fromLTRB(
+              _horizontalPadding,
+              mq.padding.top + _topBarSpace,
+              _horizontalPadding,
+              mq.padding.bottom + _bottomBarSpace,
+            ),
+            children: [
+              Text(
+                _sampleNovelText,
+                style: TextStyle(
+                  fontSize: _fontSize,
+                  height: 1.8,
+                  color: _readerTheme.text,
+                ),
+              ),
+              const SizedBox(height: 36),
+              _buildEndOfChapterSection(accentColor, horizontalPadding: 0),
+            ],
           ),
-          const SizedBox(height: 36),
-          _buildEndOfChapterSection(accentColor, horizontalPadding: 0),
-        ],
+        ),
       ),
     );
   }
@@ -384,8 +680,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     Color accentColor, {
     double horizontalPadding = 16,
   }) {
-    final String storyunit = widget.story.isComic ? 'Episode' : 'Chapter';
-
     return Padding(
       padding: EdgeInsets.fromLTRB(
         horizontalPadding,
@@ -399,11 +693,15 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           // Completed line
           Row(
             children: [
-              const Expanded(child: Divider(color: Colors.white12)),
+              Expanded(
+                child: Divider(
+                  color: _readerTheme.text.withValues(alpha: 0.15),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
-                  '$storyunit ${widget.chapterNumber} Completed',
+                  '$_unit ${widget.chapterNumber} Completed',
                   key: _completionKey,
                   style: TextStyle(
                     fontSize: 12,
@@ -411,7 +709,11 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                   ),
                 ),
               ),
-              const Expanded(child: Divider(color: Colors.white12)),
+              Expanded(
+                child: Divider(
+                  color: _readerTheme.text.withValues(alpha: 0.15),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -473,14 +775,14 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           const SizedBox(height: 16),
 
           Text(
-            'Chapter ${widget.chapterNumber} completed! Thank you for reading. Wait for the next chapter to be released soon.',
+            '$_unit ${widget.chapterNumber} completed! Thank you for reading. Wait for the next chapter to be released soon.',
             style: const TextStyle(fontSize: 15, height: 1.5),
           ),
           const SizedBox(height: 12),
 
           // Next chapter card
           Material(
-            color: AppColors.surface,
+            color: _readerTheme.text.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
               onTap: () => _goToChapter(widget.chapterNumber + 1),
@@ -508,24 +810,29 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            'Next $storyunit',
+                            'Next $_unit',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
+                              color: _readerTheme.text,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '$storyunit ${widget.chapterNumber + 1}',
+                            '$_unit ${widget.chapterNumber + 1}',
                             style: TextStyle(
                               fontSize: 13,
-                              color: AppColors.secondaryText,
+                              color: _readerTheme.text.withValues(alpha: 0.6),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded, size: 28),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 28,
+                      color: _readerTheme.text,
+                    ),
                   ],
                 ),
               ),
@@ -533,7 +840,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           ),
           const SizedBox(height: 24),
 
-          // Advertisement placeholder
+          // Advertisement
           Center(
             child: NovicsBannerAd(
               adUnitId: AdIds.readerBanner,
@@ -543,19 +850,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
           const SizedBox(height: 24),
 
-          // More by creator
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Text(
-              'Also by the ${widget.story.isComic ? 'Artist' : 'Author'}',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ),
-
           // Comments
           Text(
-            'Comments (${_sampleComments.length})',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            'Comments ($_totalComments)',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -563,37 +861,238 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
             icon: const Icon(Icons.comment_outlined),
             label: const Text('Add a comment'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: Colors.white24),
+              foregroundColor: _readerTheme.text,
+              side: BorderSide(
+                color: _readerTheme.text.withValues(alpha: 0.24),
+              ),
               minimumSize: const Size.fromHeight(48),
             ),
           ),
           const SizedBox(height: 12),
+
           ..._sampleComments.map(
-            (c) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                '${c['user']} • ${c['time']}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: Text(
-                c['text'] ?? '',
-                style: const TextStyle(fontSize: 13),
-              ),
+            (c) => _commentThread(
+              c,
+              onLike: (x) => _toggleLike(x),
+              onReply: (p, t) =>
+                  _showComments(accentColor, parent: p, target: t),
+              onPercentTap: _jumpToPercent,
+              onToggleReplies: () =>
+                  setState(() => c.repliesOpen = !c.repliesOpen),
             ),
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: 20),
         ],
       ),
     );
   }
 
+  // ---------- Comment row ----------
+
+  /// One comment: avatar, name and time, then the optional percentage
+  /// as colored text followed by the comment.
+  /// One comment or reply: avatar, name and time, optional percentage,
+  /// text, then the like and reply actions.
+  Widget _commentTile(
+    ReaderComment c, {
+    bool isReply = false,
+    required VoidCallback onLike,
+    required VoidCallback onReply,
+    VoidCallback? onPercentTap,
+  }) {
+    final accent = widget.story.isComic ? AppColors.comics : AppColors.novels;
+    final percent = c.percent;
+    final actionStyle = TextStyle(
+      fontSize: 11,
+      color: AppColors.secondaryText,
+      fontWeight: FontWeight.w600,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: isReply ? 12 : 16,
+            backgroundColor: accent.withValues(alpha: 0.2),
+            child: Text(
+              c.user.isNotEmpty ? c.user[0].toUpperCase() : '?',
+              style: TextStyle(
+                fontSize: isReply ? 10 : 13,
+                fontWeight: FontWeight.bold,
+                color: accent,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${c.user} • ${c.time}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (percent != null)
+                      GestureDetector(
+                        onTap: onPercentTap,
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Text(
+                            '$percent%',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            if (c.replyTo != null)
+                              TextSpan(
+                                text: '@${c.replyTo} ',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            TextSpan(text: c.text),
+                          ],
+                        ),
+                        style: const TextStyle(fontSize: 13, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: onLike,
+                      behavior: HitTestBehavior.opaque,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            c.isLiked ? Icons.favorite : Icons.favorite_border,
+                            size: 14,
+                            color: c.isLiked
+                                ? Colors.redAccent
+                                : AppColors.secondaryText,
+                          ),
+                          if (c.likes > 0) ...[
+                            const SizedBox(width: 4),
+                            Text('${c.likes}', style: actionStyle),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    GestureDetector(
+                      onTap: onReply,
+                      behavior: HitTestBehavior.opaque,
+                      child: Text('Reply', style: actionStyle),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A top-level comment, with a "N Replies" toggle and the replies
+  /// shown underneath only when opened.
+  Widget _commentThread(
+    ReaderComment c, {
+    required void Function(ReaderComment) onLike,
+    required void Function(ReaderComment parent, ReaderComment target) onReply,
+    required void Function(int percent) onPercentTap,
+    required VoidCallback onToggleReplies,
+  }) {
+    final replyCount = c.replies.length;
+    final actionStyle = TextStyle(
+      fontSize: 11,
+      color: AppColors.secondaryText,
+      fontWeight: FontWeight.w600,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _commentTile(
+          c,
+          onLike: () => onLike(c),
+          onReply: () => onReply(c, c),
+          onPercentTap: c.percent == null
+              ? null
+              : () => onPercentTap(c.percent!),
+        ),
+        if (replyCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(left: 42, bottom: 10),
+            child: GestureDetector(
+              onTap: onToggleReplies,
+              behavior: HitTestBehavior.opaque,
+              child: Text(
+                c.repliesOpen
+                    ? 'Hide replies'
+                    : '$replyCount ${replyCount == 1 ? 'Reply' : 'Replies'}',
+                style: actionStyle,
+              ),
+            ),
+          ),
+        if (c.repliesOpen)
+          Padding(
+            padding: const EdgeInsets.only(left: 42),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final r in c.replies)
+                  _commentTile(
+                    r,
+                    isReply: true,
+                    onLike: () => onLike(r),
+                    onReply: () => onReply(c, r),
+                    onPercentTap: r.percent == null
+                        ? null
+                        : () => onPercentTap(r.percent!),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   // ---------- Comments bottom sheet ----------
 
-  void _showComments(Color accentColor) {
+  void _showComments(
+    Color accentColor, {
+    ReaderComment? parent,
+    ReaderComment? target,
+  }) {
+    int? taggedPercent; // position the user tagged in the composer
+    ReaderComment? replyParent =
+        parent; // top-level comment being replied under
+    ReaderComment? replyTarget = target; // comment the reply is for
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -608,14 +1107,30 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
               final text = _commentController.text.trim();
               if (text.isEmpty) return;
 
+              final percent = taggedPercent;
+              final parentComment = replyParent;
+              final targetComment = replyTarget;
+
+              final newComment = ReaderComment(
+                id: DateTime.now().microsecondsSinceEpoch.toString(),
+                user: 'You',
+                time: 'Now',
+                text: text,
+                percent: percent,
+                replyTo: targetComment?.user,
+              );
+
               _commentController.clear();
+              taggedPercent = null;
+              replyParent = null;
+              replyTarget = null;
 
               setState(() {
-                _sampleComments.insert(0, {
-                  'user': 'You',
-                  'time': 'Now',
-                  'text': text,
-                });
+                if (parentComment == null) {
+                  _sampleComments.insert(0, newComment);
+                } else {
+                  parentComment.replies.add(newComment);
+                }
               });
 
               setSheetState(() {});
@@ -656,59 +1171,151 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Comments (${_sampleComments.length})',
+                          'Comments ($_totalComments)',
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const Divider(color: Colors.white12),
+
+                        // Comment list
                         Expanded(
                           child: ListView(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             children: _sampleComments
                                 .map(
-                                  (c) => ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(
-                                      '${c['user']} • ${c['time']}',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      c['text'] ?? '',
-                                      style: const TextStyle(fontSize: 13),
-                                    ),
+                                  (c) => _commentThread(
+                                    c,
+                                    onLike: (x) =>
+                                        _toggleLike(x, setSheetState),
+                                    onReply: (p, t) => setSheetState(() {
+                                      replyParent = p;
+                                      replyTarget = t;
+                                    }),
+                                    onPercentTap: (percent) {
+                                      Navigator.pop(sheetContext);
+                                      _jumpToPercent(percent);
+                                    },
+                                    onToggleReplies: () {
+                                      setState(
+                                        () => c.repliesOpen = !c.repliesOpen,
+                                      );
+                                      setSheetState(() {});
+                                    },
                                   ),
                                 )
                                 .toList(),
                           ),
                         ),
+
+                        // Composer: reply bar, tag button, tagged chip, text field
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                          child: TextField(
-                            controller: _commentController,
-                            cursorColor: accentColor,
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) => send(),
-                            decoration: InputDecoration(
-                              hintText: 'Write a comment...',
-                              focusedBorder: UnderlineInputBorder(
-                                borderSide: BorderSide(
-                                  color: accentColor,
-                                  width: 2,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (replyTarget != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          'Replying to ${replyTarget!.user}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.secondaryText,
+                                          ),
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: () => setSheetState(() {
+                                          replyParent = null;
+                                          replyTarget = null;
+                                        }),
+                                        child: Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                          color: AppColors.secondaryText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.local_offer_outlined,
+                                      color: AppColors.pureWhite,
+                                    ),
+                                    tooltip: 'Tag current position',
+                                    onPressed: () => setSheetState(() {
+                                      taggedPercent = (_scrollProgress * 100)
+                                          .round();
+                                    }),
+                                  ),
+                                  if (taggedPercent != null)
+                                    GestureDetector(
+                                      onTap: () => setSheetState(
+                                        () => taggedPercent = null,
+                                      ),
+                                      child: Container(
+                                        margin: const EdgeInsets.only(right: 8),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        child: Text(
+                                          '$taggedPercent%',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: accentColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _commentController,
+                                      cursorColor: accentColor,
+                                      textInputAction: TextInputAction.send,
+                                      onSubmitted: (_) => send(),
+                                      decoration: InputDecoration(
+                                        hintText: replyTarget == null
+                                            ? 'Write a comment...'
+                                            : 'Write a reply...',
+                                        focusedBorder: UnderlineInputBorder(
+                                          borderSide: BorderSide(
+                                            color: AppColors.secondaryText,
+                                            width: 2,
+                                          ),
+                                        ),
+                                        suffixIcon:
+                                            ValueListenableBuilder<
+                                              TextEditingValue
+                                            >(
+                                              valueListenable:
+                                                  _commentController,
+                                              builder: (context, value, _) =>
+                                                  IconButton(
+                                                    icon: Icon(
+                                                      Icons.send_rounded,
+                                                      color: value.text.isEmpty
+                                                          ? Colors.white38
+                                                          : accentColor,
+                                                    ),
+                                                    onPressed: send,
+                                                  ),
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  Icons.send_rounded,
-                                  color: accentColor,
-                                ),
-                                onPressed: send,
-                              ),
-                            ),
+                            ],
                           ),
                         ),
                       ],
@@ -720,6 +1327,20 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           },
         );
       },
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _MenuRow(this.icon, this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [Icon(icon, size: 20), const SizedBox(width: 12), Text(label)],
     );
   }
 }
