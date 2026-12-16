@@ -351,13 +351,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> _confirmDelete() async {
     final count = _selected.length;
+    final section = _filter;
+
+    final what = switch (section) {
+      LibraryFilter.reading => 'reading progress',
+      LibraryFilter.bookmarks => 'bookmarks',
+      LibraryFilter.downloads => 'downloaded chapters',
+      LibraryFilter.completed => 'completed status',
+    };
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Remove $count from Library?'),
-        content: const Text(
-          'This removes the series from your Library, along with its reading progress and bookmark. Its downloaded chapters will also be deleted from this device.',
+        title: Text('Remove $count from ${section.label}?'),
+        content: Text(
+          'This removes $what for the selected series. '
+          'Its data in other sections stays in place.',
         ),
         actions: [
           TextButton(
@@ -377,7 +386,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    await libraryRepository.removeSeries({..._selected});
+    await libraryRepository.removeFromSection(section, {..._selected});
 
     if (!mounted) return;
     setState(() {
@@ -644,10 +653,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _openReader(LibraryEntry entry) {
-    // Resume at the current chapter; start at 1 if not opened or already finished.
     final chapter = (entry.currentChapter == 0 || entry.isCompleted)
         ? 1
         : entry.currentChapter;
+    final percent = chapter == entry.currentChapter ? entry.resumePercent : 0.0;
 
     Navigator.push(
       context,
@@ -656,6 +665,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           story: entry.story,
           chapterNumber: chapter,
           isImageChapter: entry.story.isComic,
+          startPercent: percent,
         ),
       ),
     );

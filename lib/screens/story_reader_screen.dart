@@ -12,6 +12,7 @@ import '../data/download_queue.dart';
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../widgets/novics_banner_ad.dart';
+import '../data/library_repository.dart';
 
 const String _sampleNovelText =
     'The wind carried the scent of rain across the quiet valley as the gates of the ancient archive finally swung open. For generations, storytellers had whispered of worlds bound between ink and imagination, waiting for someone bold enough to turn the first page.\n\n'
@@ -59,12 +60,14 @@ class StoryReaderScreen extends StatefulWidget {
   final Story story;
   final int chapterNumber;
   final bool isImageChapter;
+  final double startPercent; // saved position in this chapter, 0 to 1
 
-  const StoryReaderScreen({
+const StoryReaderScreen({
     super.key,
     required this.story,
     required this.chapterNumber,
     required this.isImageChapter,
+    this.startPercent = 0,
   });
 
   @override
@@ -76,6 +79,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   static const _topBarSpace = 64.0;
   static const _bottomBarSpace = 100.0;
   static const _horizontalPadding = 22.0;
+  static const int _totalChapters = 5;
 
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _completionKey = GlobalKey();
@@ -90,6 +94,40 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   bool _isFollowing = false;
   bool _isLiked = false;
   bool _isNavigatingNext = false;
+  bool _finishSent = false;
+
+  /// Opening chapter N means chapters 1 to N-1 are read, and N is current.
+  /// Records that this chapter is being read. Doesn't mark anything finished.
+  Future<void> _recordOpen() {
+    return libraryRepository.saveReadingPosition(
+      widget.story.id,
+      widget.chapterNumber,
+      _totalChapters,
+    );
+  }
+    /// Saves the current spot so the play button can return to it.
+  void _saveResumePoint() {
+    libraryRepository.saveReadingPosition(
+      widget.story.id,
+      widget.chapterNumber,
+      _totalChapters,
+      percent: _scrollProgress,
+    );
+  }
+
+  /// Returns to the saved spot. Measures the chapter end first, so the
+  /// position uses the same scale as the progress bar and comment tags.
+  Future<void> _restoreResume() async {
+    if (widget.startPercent <= 0 || !_scrollController.hasClients) return;
+
+    _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_scrollController.hasClients) return;
+
+    final max = _scrollController.position.maxScrollExtent;
+    final target = (widget.startPercent * _chapterEndOffset()).clamp(0.0, max);
+    _scrollController.jumpTo(target.toDouble());
+  }
 
   final List<ReaderComment> _sampleComments = [
     ReaderComment(
@@ -112,9 +150,40 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     ),
   ];
 
+  ({String name, Color bg, Color text}) get _readerTheme =>
+      _readerThemes[_themeIndex];
+
+  /// Text color for the reading area and end-of-chapter section.
+  Color get _ink => _readerTheme.text;
+
+  /// Secondary text (times, labels, actions) in the same theme.
+  Color get _muted => _ink.withValues(alpha: 0.6);
+
+  String get _unit => widget.story.isComic ? 'Episode' : 'Chapter';
+
   /// Top-level comments plus all replies, for the "Comments (n)" headings.
   int get _totalComments =>
       _sampleComments.fold(0, (sum, c) => sum + 1 + c.replies.length);
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_updateProgress);
+    _recordOpen();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _restoreResume();
+      _checkChapterEnd();
+    });
+  }
+
+  @override
+  void dispose() {
+    _saveResumePoint();
+    _scrollController.removeListener(_updateProgress);
+    _scrollController.dispose();
+    _commentController.dispose();
+    super.dispose();
+  }
 
   void _toggleLike(ReaderComment c, [StateSetter? refreshSheet]) {
     setState(() {
@@ -124,59 +193,79 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     refreshSheet?.call(() {});
   }
 
-  ({String name, Color bg, Color text}) get _readerTheme =>
-      _readerThemes[_themeIndex];
+  /// Marks this chapter read once the "Completed" line is on screen.
+  void _checkChapterEnd() {
+    if (_finishSent || !mounted || !_scrollController.hasClients) return;
 
-  String get _unit => widget.story.isComic ? 'Episode' : 'Chapter';
+    // Only count the chapter once the reader has scrolled
+    if (_scrollController.offset <= 0) return;
 
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(_updateProgress);
-  }
+    final box = _completionKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
 
-  @override
-  void dispose() {
-    _scrollController.removeListener(_updateProgress);
-    _scrollController.dispose();
-    _commentController.dispose();
-    super.dispose();
+    // The "Completed" line must be in the lower part of the screen
+    final screenHeight = MediaQuery.of(context).size.height;
+    final lineTop = box.localToGlobal(Offset.zero).dy;
+    if (lineTop > screenHeight * 0.8) return;
+
+    _finishSent = true;
+    final n = widget.chapterNumber;
+
+    libraryRepository.markChapterFinished(widget.story.id, n);
+
+    // Move the saved position to the next chapter, unless this was the last one
+    final next = n < _totalChapters ? n + 1 : n;
+    libraryRepository.saveReadingPosition(
+      widget.story.id,
+      next,
+      _totalChapters,
+    );
   }
 
   // ---------- Progress ----------
 
+  /// Scroll offset at which the "Completed" line reaches the bottom of the
+  /// screen. Progress is 100% from that point on.
+  double _chapterEndOffset() {
+    final max = _scrollController.position.maxScrollExtent;
+    final box = _completionKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return max;
+
+    final viewportHeight = MediaQuery.of(context).size.height;
+    final completionContentY =
+        _scrollController.offset + box.localToGlobal(Offset.zero).dy;
+
+    return (completionContentY - viewportHeight).clamp(0.0, max);
+  }
+
   void _updateProgress() {
     if (!_scrollController.hasClients) return;
+    _checkChapterEnd();
 
-    final max = _scrollController.position.maxScrollExtent;
-    final next = max <= 0
-        ? 0.0
-        : (_scrollController.offset / max).clamp(0.0, 1.0);
+    final end = _chapterEndOffset();
+    final next = end <= 0
+        ? 1.0
+        : (_scrollController.offset / end).clamp(0.0, 1.0);
 
     if ((next - _scrollProgress).abs() < 0.001) return;
     setState(() => _scrollProgress = next);
   }
 
-  /// Progress for the bottom bar strip (scroll-based for novels and comics).
-  double get _progress => _scrollProgress;
-
-  /// Novels have no fixed pages, so the bottom bar shows a percentage.
+  /// Bottom bar label: percentage read in the chapter.
   String get _pageLabel => '${(_scrollProgress * 100).toInt()}%';
 
   /// Scrolls the reader to a saved percentage of the chapter.
   void _jumpToPercent(int percent) {
     if (!_scrollController.hasClients) return;
 
-    final max = _scrollController.position.maxScrollExtent;
-    final target = (percent / 100) * max;
+    final target = (percent / 100) * _chapterEndOffset();
 
     _scrollController.animateTo(
-      target.clamp(0.0, max),
+      target.clamp(0.0, _scrollController.position.maxScrollExtent),
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
     );
   }
-
   // ---------- Navigation ----------
 
   void _toggleOverlay() {
@@ -235,8 +324,12 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
   /// Captures the visible comic page with the watermark and saves it to the gallery.
   Future<void> _saveImage() async {
+    // Make sure the logo is decoded before the page is captured
+    await precacheImage(const AssetImage(_watermarkAsset), context);
+
     setState(() => _capturing = true);
     await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame; // second frame so the logo paints
 
     final bytes = await _captureVisible();
 
@@ -505,7 +598,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
-                      value: _progress,
+                      value: _scrollProgress,
                       minHeight: 3,
                       backgroundColor: Colors.white12,
                       valueColor: AlwaysStoppedAnimation<Color>(accentColor),
@@ -527,7 +620,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                           ),
                           IconButton(
                             icon: const Icon(
-                              Icons.mode_comment_outlined,
+                              Icons.chat_bubble_outline_rounded,
                               color: Colors.white,
                             ),
                             tooltip: 'Comments',
@@ -558,7 +651,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
               bottom: 0,
               child: IgnorePointer(
                 child: LinearProgressIndicator(
-                  value: _progress,
+                  value: _scrollProgress,
                   minHeight: 3,
                   backgroundColor: Colors.white12,
                   color: accentColor,
@@ -611,25 +704,40 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     );
   }
 
+  // Change this to recolor the watermark (e.g. Colors.black for light pages)
+  static const Color _watermarkColor = Colors.white;
+  static const String _watermarkAsset = 'assets/watermark/novics_watermark.png';
+
   Widget _watermark() {
     return Positioned(
       right: 12,
       bottom: 12,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.black54,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: const Text(
-          'Novics',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
+      child: Stack(
+        children: [
+          // Dark shadow so the logo stays visible on bright pages
+          Transform.translate(
+            offset: const Offset(2, 2),
+            child: ColorFiltered(
+              colorFilter: const ColorFilter.mode(
+                Colors.black,
+                BlendMode.srcIn,
+              ),
+              child: Image.asset(
+                _watermarkAsset,
+                width: 140,
+                fit: BoxFit.contain,
+              ),
+            ),
           ),
-        ),
+          ColorFiltered(
+            colorFilter: ColorFilter.mode(_watermarkColor, BlendMode.srcIn),
+            child: Image.asset(
+              _watermarkAsset,
+              width: 140,
+              fit: BoxFit.contain,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -642,9 +750,9 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     return GestureDetector(
       onTap: _toggleOverlay,
       child: DefaultTextStyle(
-        style: TextStyle(color: _readerTheme.text),
+        style: TextStyle(color: _ink),
         child: IconTheme(
-          data: IconThemeData(color: _readerTheme.text),
+          data: IconThemeData(color: _ink),
           child: ListView(
             controller: _scrollController,
             physics: const BouncingScrollPhysics(
@@ -659,11 +767,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
             children: [
               Text(
                 _sampleNovelText,
-                style: TextStyle(
-                  fontSize: _fontSize,
-                  height: 1.8,
-                  color: _readerTheme.text,
-                ),
+                style: TextStyle(fontSize: _fontSize, height: 1.8, color: _ink),
               ),
               const SizedBox(height: 36),
               _buildEndOfChapterSection(accentColor, horizontalPadding: 0),
@@ -693,27 +797,16 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           // Completed line
           Row(
             children: [
-              Expanded(
-                child: Divider(
-                  color: _readerTheme.text.withValues(alpha: 0.15),
-                ),
-              ),
+              Expanded(child: Divider(color: _ink.withValues(alpha: 0.15))),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
                   '$_unit ${widget.chapterNumber} Completed',
                   key: _completionKey,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.secondaryText,
-                  ),
+                  style: TextStyle(fontSize: 12, color: _muted),
                 ),
               ),
-              Expanded(
-                child: Divider(
-                  color: _readerTheme.text.withValues(alpha: 0.15),
-                ),
-              ),
+              Expanded(child: Divider(color: _ink.withValues(alpha: 0.15))),
             ],
           ),
           const SizedBox(height: 20),
@@ -733,9 +826,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                   children: [
                     Text(
                       widget.story.isComic ? 'Artist' : 'Author',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
+                        color: _ink,
                       ),
                     ),
                     const SizedBox(height: 5),
@@ -743,10 +837,11 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                       children: [
                         Text(
                           widget.story.isComic ? 'Jane Doe' : 'John Smith',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             decoration: TextDecoration.underline,
+                            color: _ink,
                           ),
                         ),
                         const SizedBox(width: 2),
@@ -776,13 +871,13 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
           Text(
             '$_unit ${widget.chapterNumber} completed! Thank you for reading. Wait for the next chapter to be released soon.',
-            style: const TextStyle(fontSize: 15, height: 1.5),
+            style: TextStyle(fontSize: 15, height: 1.5, color: _ink),
           ),
           const SizedBox(height: 12),
 
           // Next chapter card
           Material(
-            color: _readerTheme.text.withValues(alpha: 0.08),
+            color: _ink.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
               onTap: () => _goToChapter(widget.chapterNumber + 1),
@@ -814,25 +909,18 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: _readerTheme.text,
+                              color: _ink,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             '$_unit ${widget.chapterNumber + 1}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: _readerTheme.text.withValues(alpha: 0.6),
-                            ),
+                            style: TextStyle(fontSize: 13, color: _muted),
                           ),
                         ],
                       ),
                     ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 28,
-                      color: _readerTheme.text,
-                    ),
+                    Icon(Icons.chevron_right_rounded, size: 28, color: _ink),
                   ],
                 ),
               ),
@@ -853,18 +941,20 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           // Comments
           Text(
             'Comments ($_totalComments)',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: _ink,
+            ),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _showComments(accentColor),
-            icon: const Icon(Icons.comment_outlined),
+            icon: const Icon(Icons.chat_bubble_outline_rounded),
             label: const Text('Add a comment'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: _readerTheme.text,
-              side: BorderSide(
-                color: _readerTheme.text.withValues(alpha: 0.24),
-              ),
+              foregroundColor: _ink,
+              side: BorderSide(color: _ink.withValues(alpha: 0.24)),
               minimumSize: const Size.fromHeight(48),
             ),
           ),
@@ -873,6 +963,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           ..._sampleComments.map(
             (c) => _commentThread(
               c,
+              ink: _ink,
+              muted: _muted,
               onLike: (x) => _toggleLike(x),
               onReply: (p, t) =>
                   _showComments(accentColor, parent: p, target: t),
@@ -881,7 +973,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                   setState(() => c.repliesOpen = !c.repliesOpen),
             ),
           ),
-          SizedBox(height: 20),
+          const SizedBox(height: 20),
         ],
       ),
     );
@@ -889,12 +981,13 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
   // ---------- Comment row ----------
 
-  /// One comment: avatar, name and time, then the optional percentage
-  /// as colored text followed by the comment.
   /// One comment or reply: avatar, name and time, optional percentage,
-  /// text, then the like and reply actions.
+  /// text, then the like and reply actions. [ink] and [muted] come from
+  /// the surface the row sits on, so it stays readable in every theme.
   Widget _commentTile(
     ReaderComment c, {
+    required Color ink,
+    required Color muted,
     bool isReply = false,
     required VoidCallback onLike,
     required VoidCallback onReply,
@@ -904,7 +997,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     final percent = c.percent;
     final actionStyle = TextStyle(
       fontSize: 11,
-      color: AppColors.secondaryText,
+      color: muted,
       fontWeight: FontWeight.w600,
     );
 
@@ -935,7 +1028,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.secondaryText,
+                    color: muted,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -965,15 +1058,15 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                             if (c.replyTo != null)
                               TextSpan(
                                 text: '@${c.replyTo} ',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                                  color: ink,
                                 ),
                               ),
                             TextSpan(text: c.text),
                           ],
                         ),
-                        style: const TextStyle(fontSize: 13, height: 1.4),
+                        style: TextStyle(fontSize: 13, height: 1.4, color: ink),
                       ),
                     ),
                   ],
@@ -990,9 +1083,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                           Icon(
                             c.isLiked ? Icons.favorite : Icons.favorite_border,
                             size: 14,
-                            color: c.isLiked
-                                ? Colors.redAccent
-                                : AppColors.secondaryText,
+                            color: c.isLiked ? Colors.redAccent : muted,
                           ),
                           if (c.likes > 0) ...[
                             const SizedBox(width: 4),
@@ -1021,6 +1112,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   /// shown underneath only when opened.
   Widget _commentThread(
     ReaderComment c, {
+    required Color ink,
+    required Color muted,
     required void Function(ReaderComment) onLike,
     required void Function(ReaderComment parent, ReaderComment target) onReply,
     required void Function(int percent) onPercentTap,
@@ -1029,7 +1122,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     final replyCount = c.replies.length;
     final actionStyle = TextStyle(
       fontSize: 11,
-      color: AppColors.secondaryText,
+      color: muted,
       fontWeight: FontWeight.w600,
     );
 
@@ -1038,6 +1131,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
       children: [
         _commentTile(
           c,
+          ink: ink,
+          muted: muted,
           onLike: () => onLike(c),
           onReply: () => onReply(c, c),
           onPercentTap: c.percent == null
@@ -1067,6 +1162,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                 for (final r in c.replies)
                   _commentTile(
                     r,
+                    ink: ink,
+                    muted: muted,
                     isReply: true,
                     onLike: () => onLike(r),
                     onReply: () => onReply(c, r),
@@ -1179,7 +1276,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                         ),
                         const Divider(color: Colors.white12),
 
-                        // Comment list
+                        // Comment list (sheet is always dark)
                         Expanded(
                           child: ListView(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1187,6 +1284,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                                 .map(
                                   (c) => _commentThread(
                                     c,
+                                    ink: Colors.white,
+                                    muted: AppColors.secondaryText,
                                     onLike: (x) =>
                                         _toggleLike(x, setSheetState),
                                     onReply: (p, t) => setSheetState(() {

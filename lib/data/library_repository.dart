@@ -20,7 +20,7 @@ class LibraryRepository extends ChangeNotifier {
     final path = join(await getDatabasesPath(), 'novics_library.db');
     _db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE library_entries (
@@ -28,6 +28,7 @@ class LibraryRepository extends ChangeNotifier {
             current_chapter INTEGER NOT NULL DEFAULT 0,
             finished_chapters INTEGER NOT NULL DEFAULT 0,
             total_chapters INTEGER NOT NULL DEFAULT 0,
+            resume_percent REAL NOT NULL DEFAULT 0,
             last_read_at INTEGER,
             bookmarked_at INTEGER,
             completed_at INTEGER
@@ -41,6 +42,13 @@ class LibraryRepository extends ChangeNotifier {
             PRIMARY KEY (series_id, chapter)
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE library_entries ADD COLUMN resume_percent REAL NOT NULL DEFAULT 0',
+          );
+        }
       },
     );
     return _db!;
@@ -92,6 +100,7 @@ class LibraryRepository extends ChangeNotifier {
           finishedChapters: row['finished_chapters'] as int,
           totalChapters: row['total_chapters'] as int,
           isBookmarked: row['bookmarked_at'] != null,
+          resumePercent: (row['resume_percent'] as num).toDouble(),
           bookmarkedAt: _date(row['bookmarked_at']),
           downloadedChapters: downloads[id] ?? const {},
           downloadedAt: latestDownload[id],
@@ -123,41 +132,115 @@ class LibraryRepository extends ChangeNotifier {
     await _reload();
   }
 
-  Future<void> removeSeries(Set<String> ids) async {
+  /// Removes only the data behind one Library section, keeping the rest.
+  Future<void> removeFromSection(LibraryFilter filter, Set<String> ids) async {
     if (ids.isEmpty) return;
     final db = await _database();
     final batch = db.batch();
+
     for (final id in ids) {
-      batch.delete('library_entries', where: 'series_id = ?', whereArgs: [id]);
-      batch.delete(
-        'downloaded_chapters',
-        where: 'series_id = ?',
-        whereArgs: [id],
-      );
+      switch (filter) {
+        case LibraryFilter.reading:
+          batch.update(
+            'library_entries',
+            {
+              'current_chapter': 0,
+              'finished_chapters': 0,
+              'last_read_at': null,
+            },
+            where: 'series_id = ?',
+            whereArgs: [id],
+          );
+        case LibraryFilter.bookmarks:
+          batch.update(
+            'library_entries',
+            {'bookmarked_at': null},
+            where: 'series_id = ?',
+            whereArgs: [id],
+          );
+        case LibraryFilter.downloads:
+          batch.delete(
+            'downloaded_chapters',
+            where: 'series_id = ?',
+            whereArgs: [id],
+          );
+        case LibraryFilter.completed:
+          batch.update(
+            'library_entries',
+            {
+              'completed_at': null,
+              'current_chapter': 0,
+              'finished_chapters': 0,
+            },
+            where: 'series_id = ?',
+            whereArgs: [id],
+          );
+      }
     }
+
     await batch.commit(noResult: true);
+    await _removeEmptyEntries(db);
     await _reload();
   }
 
-  /// Called by the reader when a chapter opens.
+  /// Deletes library rows that hold no progress, bookmark, completion, or download.
+  Future<void> _removeEmptyEntries(Database db) async {
+    await db.execute('''
+      DELETE FROM library_entries
+      WHERE bookmarked_at IS NULL
+        AND completed_at IS NULL
+        AND current_chapter = 0
+        AND series_id NOT IN (SELECT DISTINCT series_id FROM downloaded_chapters)
+    ''');
+  }
+
+  Future<void> _lock = Future.value();
+
+  /// Runs writes one after another, so two saves can't overwrite each other.
+  Future<T> _serial<T>(Future<T> Function() action) {
+    final run = _lock.then((_) => action());
+    _lock = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  /// Saves where the reader is. Never moves backwards: opening an earlier
+  /// chapter keeps the furthest chapter reached and its saved place.
   Future<void> saveReadingPosition(
     String id,
     int chapter,
-    int totalChapters,
-  ) async {
-    final db = await _database();
-    await _ensureEntry(db, id);
-    await db.update(
-      'library_entries',
-      {
-        'current_chapter': chapter,
-        'total_chapters': totalChapters,
-        'last_read_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      where: 'series_id = ?',
-      whereArgs: [id],
-    );
-    await _reload();
+    int totalChapters, {
+    double? percent, // 0 to 1, position inside the chapter
+  }) {
+    return _serial(() async {
+      final db = await _database();
+      await _ensureEntry(db, id);
+
+      final rows = await db.query(
+        'library_entries',
+        where: 'series_id = ?',
+        whereArgs: [id],
+      );
+      final row = rows.first;
+
+      final saved = row['current_chapter'] as int;
+      if (chapter < saved) return;
+
+      final savedPercent = (row['resume_percent'] as num).toDouble();
+      final newPercent = percent ?? (chapter == saved ? savedPercent : 0.0);
+
+      await db.update(
+        'library_entries',
+        {
+          'current_chapter': chapter,
+          'total_chapters': totalChapters,
+          'resume_percent': newPercent.clamp(0.0, 1.0),
+          'last_read_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        where: 'series_id = ?',
+        whereArgs: [id],
+      );
+      await _reload();
+    });
   }
 
   /// Called by the reader when a chapter reaches 90%.
@@ -194,24 +277,18 @@ class LibraryRepository extends ChangeNotifier {
   Future<void> saveDownloadedChapter(String id, int chapter) async {
     final db = await _database();
     await _ensureEntry(db, id);
-    await db.insert(
-      'downloaded_chapters',
-      {
-        'series_id': id,
-        'chapter': chapter,
-        'downloaded_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('downloaded_chapters', {
+      'series_id': id,
+      'chapter': chapter,
+      'downloaded_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
     await _reload();
   }
 
   Future<void> _ensureEntry(Database db, String id) {
-    return db.insert(
-      'library_entries',
-      {'series_id': id},
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
+    return db.insert('library_entries', {
+      'series_id': id,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   // ---------- Seed data (first run only) ----------
@@ -219,11 +296,35 @@ class LibraryRepository extends ChangeNotifier {
   Future<void> _seedSampleData(Database db) async {
     final now = DateTime.now();
     const samples = [
-      (current: 4, finished: 3, total: 12, bookmarked: true, downloads: [1, 2, 3]),
-      (current: 12, finished: 12, total: 12, bookmarked: false, downloads: [10, 11, 12]),
+      (
+        current: 4,
+        finished: 3,
+        total: 12,
+        bookmarked: true,
+        downloads: [1, 2, 3],
+      ),
+      (
+        current: 12,
+        finished: 12,
+        total: 12,
+        bookmarked: false,
+        downloads: [10, 11, 12],
+      ),
       (current: 0, finished: 0, total: 8, bookmarked: true, downloads: [1, 2]),
-      (current: 3, finished: 2, total: 10, bookmarked: false, downloads: [1, 2, 3, 4]),
-      (current: 20, finished: 20, total: 20, bookmarked: false, downloads: <int>[]),
+      (
+        current: 3,
+        finished: 2,
+        total: 10,
+        bookmarked: false,
+        downloads: [1, 2, 3, 4],
+      ),
+      (
+        current: 20,
+        finished: 20,
+        total: 20,
+        bookmarked: false,
+        downloads: <int>[],
+      ),
     ];
 
     final stories = [...dummyNovels, ...dummyComics];
@@ -238,8 +339,9 @@ class LibraryRepository extends ChangeNotifier {
         'current_chapter': s.current,
         'finished_chapters': s.finished,
         'total_chapters': s.total,
-        'last_read_at':
-            now.subtract(Duration(hours: i * 5)).millisecondsSinceEpoch,
+        'last_read_at': now
+            .subtract(Duration(hours: i * 5))
+            .millisecondsSinceEpoch,
         'bookmarked_at': s.bookmarked
             ? now.subtract(Duration(days: i * 2)).millisecondsSinceEpoch
             : null,
@@ -252,8 +354,9 @@ class LibraryRepository extends ChangeNotifier {
         batch.insert('downloaded_chapters', {
           'series_id': id,
           'chapter': chapter,
-          'downloaded_at':
-              now.subtract(Duration(days: i * 3)).millisecondsSinceEpoch,
+          'downloaded_at': now
+              .subtract(Duration(days: i * 3))
+              .millisecondsSinceEpoch,
         });
       }
     }

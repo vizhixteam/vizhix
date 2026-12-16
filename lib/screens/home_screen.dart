@@ -129,36 +129,33 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: ListView(
         cacheExtent: 1000,
-         children: [
+        children: [
           // Continue Reading (Your horizontal 350px card row)
-          const Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              top: 9.6,
-              right: 16,
-              bottom: 10.4,
+          if (_continueReading.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                top: 9.6,
+                right: 16,
+                bottom: 10.4,
+              ),
+              child: Text(
+                'Continue Reading',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
             ),
-            child: Text(
-              'Continue Reading',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            SizedBox(
+              height: 140,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: _continueReading.length,
+                itemBuilder: (context, index) =>
+                    _buildContinueReadingCard(_continueReading[index]),
+              ),
             ),
-          ),
-          SizedBox(
-            height: 140,
-            child: _continueReading.isEmpty
-                ? Center(
-                    child: Text(
-                      'Start reading a series and it will appear here',
-                      style: TextStyle(color: AppColors.secondaryText),
-                    ),
-                  )
-                : ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _continueReading.length,
-                    itemBuilder: (context, index) =>
-                        _buildContinueReadingCard(_continueReading[index]),
-                  ),
-          ),
+          ] else ...[
+            const SizedBox(height: 8),
+          ],
 
           // Top Filter Pills: All | Novels | Comics
           SizedBox(
@@ -351,18 +348,23 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openReader(LibraryEntry entry) {
+    final chapter = (entry.currentChapter == 0 || entry.isCompleted)
+        ? 1
+        : entry.currentChapter;
+    final percent = chapter == entry.currentChapter ? entry.resumePercent : 0.0;
+
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => StoryReaderScreen(
           story: entry.story,
-          chapterNumber: entry.currentChapter,
+          chapterNumber: chapter,
           isImageChapter: entry.story.isComic,
+          startPercent: percent,
         ),
       ),
     );
   }
-
   Widget _buildSectionHeader(String title, {VoidCallback? onSeeAllTap}) {
     return Padding(
       padding: const EdgeInsets.only(

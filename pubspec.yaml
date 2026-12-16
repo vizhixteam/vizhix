@@ -70,6 +70,7 @@ flutter:
     - assets/images/Comic_covers/
     - assets/images/Chithirakathai_cover/
     - assets/app_icons/
+    - assets/watermark/novics_watermark.png
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

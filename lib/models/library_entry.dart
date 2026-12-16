@@ -21,6 +21,7 @@ class LibraryEntry {
   final DateTime? downloadedAt;
   final DateTime? lastReadAt;
   final DateTime? completedAt;
+  final double resumePercent;
 
   const LibraryEntry({
     required this.story,
@@ -33,6 +34,7 @@ class LibraryEntry {
     this.downloadedAt,
     this.lastReadAt,
     this.completedAt,
+    this.resumePercent = 0,
   });
 
   bool get isDownloaded => downloadedChapters.isNotEmpty;
