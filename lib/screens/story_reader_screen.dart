@@ -1,11 +1,13 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../config/ad_ids.dart';
 import '../data/download_queue.dart';
@@ -13,6 +15,7 @@ import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../widgets/novics_banner_ad.dart';
 import '../data/library_repository.dart';
+import 'story_details_screen.dart';
 
 const String _sampleNovelText =
     'The wind carried the scent of rain across the quiet valley as the gates of the ancient archive finally swung open. For generations, storytellers had whispered of worlds bound between ink and imagination, waiting for someone bold enough to turn the first page.\n\n'
@@ -62,7 +65,7 @@ class StoryReaderScreen extends StatefulWidget {
   final bool isImageChapter;
   final double startPercent; // saved position in this chapter, 0 to 1
 
-const StoryReaderScreen({
+  const StoryReaderScreen({
     super.key,
     required this.story,
     required this.chapterNumber,
@@ -74,12 +77,13 @@ const StoryReaderScreen({
   State<StoryReaderScreen> createState() => _StoryReaderScreenState();
 }
 
-class _StoryReaderScreenState extends State<StoryReaderScreen> {
+class _StoryReaderScreenState extends State<StoryReaderScreen>
+    with WidgetsBindingObserver {
   // Space reserved for the floating bars on novel pages.
   static const _topBarSpace = 64.0;
   static const _bottomBarSpace = 100.0;
   static const _horizontalPadding = 22.0;
-  static const int _totalChapters = 5;
+  int get _totalChapters => widget.story.totalChapters;
 
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _completionKey = GlobalKey();
@@ -95,6 +99,11 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   bool _isLiked = false;
   bool _isNavigatingNext = false;
   bool _finishSent = false;
+  bool _restoring = false;
+  bool get _isLastChapter => widget.chapterNumber >= _totalChapters;
+
+  double? _topInset;
+  double? _bottomInset;
 
   /// Opening chapter N means chapters 1 to N-1 are read, and N is current.
   /// Records that this chapter is being read. Doesn't mark anything finished.
@@ -105,8 +114,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
       _totalChapters,
     );
   }
-    /// Saves the current spot so the play button can return to it.
+
+  /// Saves the current spot so the play button can return to it.
   void _saveResumePoint() {
+    if (_restoring) return;
     libraryRepository.saveReadingPosition(
       widget.story.id,
       widget.chapterNumber,
@@ -120,13 +131,47 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   Future<void> _restoreResume() async {
     if (widget.startPercent <= 0 || !_scrollController.hasClients) return;
 
-    _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_scrollController.hasClients) return;
+    _restoring = true;
+    try {
+      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scrollController.hasClients) return;
 
-    final max = _scrollController.position.maxScrollExtent;
-    final target = (widget.startPercent * _chapterEndOffset()).clamp(0.0, max);
-    _scrollController.jumpTo(target.toDouble());
+      final max = _scrollController.position.maxScrollExtent;
+      final target = (widget.startPercent * _chapterEndOffset()).clamp(
+        0.0,
+        max,
+      );
+      _scrollController.jumpTo(target.toDouble());
+
+      // Wait for the list to lay out at the new position before measuring again
+      await WidgetsBinding.instance.endOfFrame;
+    } finally {
+      _restoring = false;
+    }
+
+    if (mounted) _updateProgress();
+  }
+
+  Future<void> _loadPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _themeIndex = (prefs.getInt('reader_theme') ?? 0).clamp(
+        0,
+        _readerThemes.length - 1,
+      );
+      _fontSize = (prefs.getDouble('reader_font_size') ?? 17.5).clamp(
+        14.0,
+        26.0,
+      );
+    });
+  }
+
+  Future<void> _savePrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('reader_theme', _themeIndex);
+    await prefs.setDouble('reader_font_size', _fontSize);
   }
 
   final List<ReaderComment> _sampleComments = [
@@ -134,7 +179,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
       id: 'c1',
       user: 'Arjun.K',
       time: '2h ago',
-      text: 'That ending twist game me chills!',
+      text: 'That ending twist gave me chills!',
       percent: 35,
       likes: 4,
       replies: [
@@ -148,6 +193,13 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
         ),
       ],
     ),
+  ];
+
+  List<String> get _comicPages => [
+    // Replace with real chapter page assets later.
+    widget.story.coverPath,
+    widget.story.coverPath,
+    widget.story.coverPath,
   ];
 
   ({String name, Color bg, Color text}) get _readerTheme =>
@@ -168,21 +220,50 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadPrefs(); // <-- new line
+    WakelockPlus.enable();
     _scrollController.addListener(_updateProgress);
     _recordOpen();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _restoreResume();
-      _checkChapterEnd();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _preloadPages();
+      await WidgetsBinding.instance.endOfFrame;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      await _restoreResume();
+      _updateProgress();
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    WakelockPlus.disable();
     _saveResumePoint();
     _scrollController.removeListener(_updateProgress);
     _scrollController.dispose();
     _commentController.dispose();
     super.dispose();
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: SystemUiOverlay.values,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _saveResumePoint();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final p = MediaQuery.of(context).padding;
+    if (p.top > 0) _topInset = p.top;
+    if (p.bottom > 0) _bottomInset = p.bottom;
   }
 
   void _toggleLike(ReaderComment c, [StateSetter? refreshSheet]) {
@@ -195,7 +276,9 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
   /// Marks this chapter read once the "Completed" line is on screen.
   void _checkChapterEnd() {
-    if (_finishSent || !mounted || !_scrollController.hasClients) return;
+    if (_restoring || _finishSent || !mounted || !_scrollController.hasClients) return;
+
+    if (_scrollController.position.userScrollDirection == ScrollDirection.idle) return;
 
     // Only count the chapter once the reader has scrolled
     if (_scrollController.offset <= 0) return;
@@ -239,7 +322,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   }
 
   void _updateProgress() {
-    if (!_scrollController.hasClients) return;
+    if (_restoring || !_scrollController.hasClients) return;
     _checkChapterEnd();
 
     final end = _chapterEndOffset();
@@ -270,11 +353,26 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
 
   void _toggleOverlay() {
     setState(() => _showOverlay = !_showOverlay);
+    _applySystemUi();
+  }
+
+  void _applySystemUi() {
+    if (_showOverlay) {
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: SystemUiOverlay.values,
+      );
+    } else {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
   }
 
   void _goToChapter(int targetChapter) {
     if (targetChapter < 1 || _isNavigatingNext) return;
-
+    if (targetChapter > _totalChapters) {
+      _snack('You are up to date. More $_unit s coming soon.');
+      return;
+    }
     _isNavigatingNext = true;
 
     Navigator.pushReplacement(
@@ -283,7 +381,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
         builder: (_) => StoryReaderScreen(
           story: widget.story,
           chapterNumber: targetChapter,
-          isImageChapter: widget.isImageChapter,
+          isImageChapter: widget.story.isImageChapter(targetChapter),
         ),
       ),
     );
@@ -293,6 +391,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     setState(() {
       _fontSize = (_fontSize + delta).clamp(14.0, 26.0);
     });
+    _savePrefs();
   }
 
   // ---------- Top-right menu actions ----------
@@ -308,6 +407,21 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
     }
   }
 
+  /// Loads the comic pages first, so the chapter has its real height
+  /// before progress is measured or the saved spot is restored.
+  Future<void> _preloadPages() async {
+    if (!widget.isImageChapter) return;
+    for (final path in _comicPages.toSet()) {
+      if (!mounted) return;
+      try {
+        await precacheImage(
+          ResizeImage(AssetImage(path), width: 1080),
+          context,
+        );
+      } catch (_) {}
+    }
+  }
+
   Future<void> _share() async {
     await SharePlus.instance.share(
       ShareParams(
@@ -318,8 +432,20 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   }
 
   void _download() {
-    downloadQueue.add(widget.story, widget.chapterNumber);
-    _snack('Downloading $_unit ${widget.chapterNumber}');
+    final id = widget.story.id;
+    final n = widget.chapterNumber;
+
+    if (libraryRepository.isChapterDownloaded(id, n)) {
+      _snack('$_unit $n is already downloaded');
+      return;
+    }
+    if (downloadQueue.isActive(id, n)) {
+      _snack('$_unit $n is already downloading');
+      return;
+    }
+
+    downloadQueue.add(widget.story, n);
+    _snack('Downloading $_unit $n');
   }
 
   /// Captures the visible comic page with the watermark and saves it to the gallery.
@@ -395,6 +521,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                         child: GestureDetector(
                           onTap: () {
                             setState(() => _themeIndex = i);
+                            _savePrefs(); // <-- new line
                             setSheetState(() {});
                           },
                           child: Container(
@@ -666,35 +793,38 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
   // ---------- Comic: vertical scroll ----------
 
   Widget _buildImagePageReader(Color accentColor) {
-    final List<String> samplePages = [
-      // Replace this placeholder with real chapter page assets.
-      widget.story.coverPath,
-      widget.story.coverPath,
-      widget.story.coverPath,
-    ];
+    final samplePages = _comicPages;
 
     return RepaintBoundary(
       key: _captureKey,
       child: Stack(
         children: [
           Positioned.fill(
-            child: ListView(
-              controller: _scrollController,
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              padding: EdgeInsets.zero,
-              children: [
-                ...samplePages.map(
-                  (pagePath) => Image.asset(
-                    pagePath,
-                    width: double.infinity,
-                    fit: BoxFit.fitWidth,
-                    cacheWidth: 1080,
-                  ),
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: (_) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _updateProgress();
+                });
+                return false;
+              },
+              child: ListView(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
                 ),
-                _buildEndOfChapterSection(accentColor),
-              ],
+                padding: EdgeInsets.zero,
+                children: [
+                  ...samplePages.map(
+                    (pagePath) => Image.asset(
+                      pagePath,
+                      width: double.infinity,
+                      fit: BoxFit.fitWidth,
+                      cacheWidth: 1080,
+                    ),
+                  ),
+                  _buildEndOfChapterSection(accentColor),
+                ],
+              ),
             ),
           ),
           // Watermark appears only in the saved image
@@ -760,9 +890,9 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
             ),
             padding: EdgeInsets.fromLTRB(
               _horizontalPadding,
-              mq.padding.top + _topBarSpace,
+              (_topInset ?? mq.padding.top) + _topBarSpace,
               _horizontalPadding,
-              mq.padding.bottom + _bottomBarSpace,
+              (_bottomInset ?? mq.padding.bottom) + _bottomBarSpace,
             ),
             children: [
               Text(
@@ -836,7 +966,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
                     Row(
                       children: [
                         Text(
-                          widget.story.isComic ? 'Jane Doe' : 'John Smith',
+                          widget.story.creatorName,
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -870,63 +1000,18 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           const SizedBox(height: 16),
 
           Text(
-            '$_unit ${widget.chapterNumber} completed! Thank you for reading. Wait for the next chapter to be released soon.',
+            _isLastChapter
+                ? 'You have finished ${widget.story.title}! Thank you for reading.'
+                : '$_unit ${widget.chapterNumber} completed! Thank you for reading.',
             style: TextStyle(fontSize: 15, height: 1.5, color: _ink),
           ),
           const SizedBox(height: 12),
 
-          // Next chapter card
-          Material(
-            color: _ink.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              onTap: () => _goToChapter(widget.chapterNumber + 1),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                height: 100,
-                width: double.infinity,
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Image.asset(
-                        widget.story.coverPath,
-                        width: 72,
-                        height: 82,
-                        fit: BoxFit.cover,
-                        cacheWidth: 360,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Next $_unit',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: _ink,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$_unit ${widget.chapterNumber + 1}',
-                            style: TextStyle(fontSize: 13, color: _muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, size: 28, color: _ink),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
+          // Next chapter card (not shown on the last chapter)
+          if (!_isLastChapter) ...[
+            _buildNextChapterCard(),
+            const SizedBox(height: 24),
+          ],
 
           // Advertisement
           Center(
@@ -937,6 +1022,12 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           ),
 
           const SizedBox(height: 24),
+
+          // You may also like (last chapter only)
+          if (_isLastChapter) ...[
+            _buildYouMayAlsoLike(),
+            const SizedBox(height: 24),
+          ],
 
           // Comments
           Text(
@@ -975,6 +1066,140 @@ class _StoryReaderScreenState extends State<StoryReaderScreen> {
           ),
           const SizedBox(height: 20),
         ],
+      ),
+    );
+  }
+
+  Widget _buildYouMayAlsoLike() {
+    final stories = similarStories(widget.story);
+    if (stories.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'You may also like',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            color: _ink,
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildSuggestionRow(stories),
+      ],
+    );
+  }
+
+  Widget _buildSuggestionRow(List<Story> stories) {
+    return SizedBox(
+      height: 215,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: stories.length,
+        itemBuilder: (context, index) {
+          final s = stories[index];
+          return GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => StoryDetailsScreen(story: s)),
+            ),
+            child: Container(
+              width: 108,
+              margin: const EdgeInsets.only(right: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 108,
+                      height: 158,
+                      color: AppColors.surface,
+                      child: Image.asset(
+                        s.coverPath,
+                        fit: BoxFit.cover,
+                        cacheWidth: 360,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    s.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                      color: _ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    s.genre.join(' / '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: _muted),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildNextChapterCard() {
+    return Material(
+      color: _ink.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () => _goToChapter(widget.chapterNumber + 1),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          height: 100,
+          width: double.infinity,
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.asset(
+                  widget.story.coverPath,
+                  width: 72,
+                  height: 82,
+                  fit: BoxFit.cover,
+                  cacheWidth: 360,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Next $_unit',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: _ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$_unit ${widget.chapterNumber + 1}',
+                      style: TextStyle(fontSize: 13, color: _muted),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 28, color: _ink),
+            ],
+          ),
+        ),
       ),
     );
   }

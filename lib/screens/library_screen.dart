@@ -664,7 +664,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         builder: (_) => StoryReaderScreen(
           story: entry.story,
           chapterNumber: chapter,
-          isImageChapter: entry.story.isComic,
+          isImageChapter: entry.story.isImageChapter(chapter),
           startPercent: percent,
         ),
       ),

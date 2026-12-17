@@ -54,6 +54,46 @@ class LibraryRepository extends ChangeNotifier {
     return _db!;
   }
 
+  bool isBookmarked(String id) =>
+      _entries.any((e) => e.story.id == id && e.isBookmarked);
+
+  LibraryEntry? entryFor(String id) {
+    for (final e in _entries) {
+      if (e.story.id == id) return e;
+    }
+    return null;
+  }
+
+  bool isChapterDownloaded(String id, int chapter) => _entries.any(
+    (e) => e.story.id == id && e.downloadedChapters.contains(chapter),
+  );
+
+  /// Works even if the series has no library row yet.
+  Future<void> toggleBookmarkById(String id) {
+    return _serial(() async {
+      final db = await _database();
+      await _ensureEntry(db, id);
+      final rows = await db.query(
+        'library_entries',
+        columns: ['bookmarked_at'],
+        where: 'series_id = ?',
+        whereArgs: [id],
+      );
+      final turnOn = rows.first['bookmarked_at'] == null;
+      await db.update(
+        'library_entries',
+        {
+          'bookmarked_at': turnOn
+              ? DateTime.now().millisecondsSinceEpoch
+              : null,
+        },
+        where: 'series_id = ?',
+        whereArgs: [id],
+      );
+      await _reload();
+    });
+  }
+
   /// Call once at app start, before runApp.
   Future<void> load() async {
     final db = await _database();

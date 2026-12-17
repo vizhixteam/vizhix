@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/story_model.dart';
+import '../data/library_repository.dart';
 
 enum DownloadStatus { downloading, done, cancelled }
 
@@ -42,7 +43,7 @@ class DownloadQueue extends ChangeNotifier {
         timer.cancel();
         _timers.remove(task);
         task.status = DownloadStatus.done;
-        // Later: libraryRepository.saveDownloadedChapter(task.story.id, task.chapter);
+        libraryRepository.saveDownloadedChapter(task.story.id, task.chapter);
       }
       notifyListeners();
     });
@@ -62,11 +63,19 @@ class DownloadQueue extends ChangeNotifier {
 
   void clearFinished() {
     tasks.removeWhere(
-      (t) => t.status == DownloadStatus.done ||
+      (t) =>
+          t.status == DownloadStatus.done ||
           t.status == DownloadStatus.cancelled,
     );
     notifyListeners();
   }
+
+  bool isActive(String id, int chapter) => tasks.any(
+    (t) =>
+        t.story.id == id &&
+        t.chapter == chapter &&
+        t.status == DownloadStatus.downloading,
+  );
 
   @override
   void dispose() {
@@ -75,4 +84,4 @@ class DownloadQueue extends ChangeNotifier {
     }
     super.dispose();
   }
-}  
+}

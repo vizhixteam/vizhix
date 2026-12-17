@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import 'story_reader_screen.dart';
+import '../data/library_repository.dart';
 
 class StoryDetailsScreen extends StatefulWidget {
   final Story story;
@@ -23,10 +24,39 @@ class StoryDetailsScreen extends StatefulWidget {
 }
 
 class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
-  bool _isBookmarked = false;
   bool _isSynopsisExpanded = false;
 
+  bool get _isBookmarked => libraryRepository.isBookmarked(widget.story.id);
+
+  @override
+  void initState() {
+    super.initState();
+    libraryRepository.addListener(_onLibraryChanged);
+  }
+
+  @override
+  void dispose() {
+    libraryRepository.removeListener(_onLibraryChanged);
+    super.dispose();
+  }
+
+  void _onLibraryChanged() {
+    if (mounted) setState(() {});
+  }
+  // ...
+
   void _openChapter(int chapterNumber, bool isImageChapter) {
+    final entry = libraryRepository.entryFor(widget.story.id);
+
+    // Resume only the chapter the reader was in the middle of.
+    double percent = 0.0;
+    if (entry != null &&
+        !entry.isCompleted &&
+        entry.currentChapter == chapterNumber &&
+        entry.resumePercent < 0.98) {
+      percent = entry.resumePercent;
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -34,6 +64,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
           story: widget.story,
           chapterNumber: chapterNumber,
           isImageChapter: isImageChapter,
+          startPercent: percent,
         ),
       ),
     );
@@ -46,7 +77,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     final String badgeText = story.isComic ? 'Comic' : 'Novel';
     final String storygroup = story.isComic ? 'Episodes' : 'Chapters';
     final String storyunit = story.isComic ? 'Episode' : 'Chapter';
-    final allChapters = List.generate(5, (i) => i + 1); // your chapter count
+    final allChapters = List.generate(story.totalChapters, (i) => i + 1);
     final chapters = widget.downloadedOnly
         ? allChapters.where(widget.downloadedChapters.contains).toList()
         : allChapters;
@@ -68,14 +99,16 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                       : Icons.bookmark_border_rounded,
                   color: _isBookmarked ? Colors.white : Colors.white,
                 ),
-                onPressed: () {
-                  setState(() => _isBookmarked = !_isBookmarked);
+                onPressed: () async {
+                  final wasBookmarked = _isBookmarked;
+                  await libraryRepository.toggleBookmarkById(widget.story.id);
+                  if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
-                        _isBookmarked
-                            ? 'Added to your Library'
-                            : 'Removed from Library',
+                        wasBookmarked
+                            ? 'Removed from Library'
+                            : 'Added to your Library',
                       ),
                       duration: const Duration(seconds: 1),
                     ),
@@ -251,9 +284,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           Row(
                             children: [
                               Text(
-                                widget.story.isComic
-                                    ? 'Jane Doe'
-                                    : 'John Smith',
+                                widget.story.creatorName,
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
@@ -315,9 +346,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
           SliverList(
             delegate: SliverChildBuilderDelegate((context, index) {
               final chapterNum = chapters[index];
-              final bool isImageChapter = story.isComic
-                  ? true
-                  : (chapterNum == 3);
+              final bool isImageChapter = story.isImageChapter(chapterNum);
 
               return InkWell(
                 onTap: () => _openChapter(chapterNum, isImageChapter),
@@ -376,7 +405,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                                   ? (story.isComic
                                         ? 'Visual Comic Chapter'
                                         : 'Designed Page Chapter')
-                                  : 'Text Chapter • Nov 2026',
+                                  : 'Text Novel Chapter',
 
                               style: TextStyle(
                                 fontSize: 12,
@@ -386,12 +415,10 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           ],
                         ),
                       ),
-                      // Right Chapter Number Tag
                       Text(
-                        '#0$chapterNum',
+                        _formatDate(story.releaseDate(chapterNum)),
                         style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
                           color: AppColors.secondaryText,
                         ),
                       ),
@@ -406,4 +433,22 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
       ),
     );
   }
+}
+
+String _formatDate(DateTime d) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${months[d.month - 1]} ${d.day}, ${d.year}';
 }

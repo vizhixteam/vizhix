@@ -359,12 +359,13 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => StoryReaderScreen(
           story: entry.story,
           chapterNumber: chapter,
-          isImageChapter: entry.story.isComic,
+          isImageChapter: entry.story.isImageChapter(chapter),
           startPercent: percent,
         ),
       ),
     );
   }
+
   Widget _buildSectionHeader(String title, {VoidCallback? onSeeAllTap}) {
     return Padding(
       padding: const EdgeInsets.only(

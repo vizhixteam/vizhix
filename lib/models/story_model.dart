@@ -1,13 +1,22 @@
 class Story {
   final String id;
   final String title;
-  final List<String>  genre;
+  final List<String> genre;
   final String coverPath;
   final bool isComic;
   final DateTime? createdAt;
   final int totalReads;
   final int weeklyReads;
-
+  final int totalChapters; // field
+  final String? creator; // null until you have real data
+  bool isImageChapter(int chapter) => isComic;
+  /// Comics are image chapters. Novels are always text.
+  /// Placeholder: one chapter per week after the series was created.
+  /// Replace with the real release date from the server later.
+  DateTime releaseDate(int chapter) => (createdAt ?? DateTime(2026, 1, 1)).add(
+    Duration(days: 7 * (chapter - 1)),
+  );
+  
   const Story({
     required this.id,
     required this.title,
@@ -17,7 +26,12 @@ class Story {
     this.createdAt,
     this.totalReads = 0,
     this.weeklyReads = 0,
+    this.totalChapters = 5,
+    this.creator,
   });
+
+  String get primaryGenre => genre.isEmpty ? '' : genre.first;
+  String get creatorName => creator ?? (isComic ? 'Jane Doe' : 'John Smith');
 }
 
 final List<Story> dummyNovels = [
@@ -83,6 +97,7 @@ final List<Story> dummyNovels = [
     createdAt: DateTime(2026, 11, 8),
     totalReads: 1200,
     weeklyReads: 1100,
+    creator: 'J.R.R. Tolkien',
   ),
   Story(
     id: 'years',
@@ -92,6 +107,7 @@ final List<Story> dummyNovels = [
     createdAt: DateTime(2026, 11, 9),
     totalReads: 2000,
     weeklyReads: 1500,
+    creator: 'J.R.R. Tolkien',
   ),
   Story(
     id: 'light',
@@ -137,6 +153,7 @@ final List<Story> dummyNovels = [
     createdAt: DateTime(2026, 10, 21),
     totalReads: 1800,
     weeklyReads: 1400,
+    creator: 'J.R.R. Tolkien',
   ),
   Story(
     id: 'ulysses',
@@ -169,7 +186,7 @@ final List<Story> dummyComics = [
     totalReads: 1200,
     weeklyReads: 900,
   ),
-   Story(
+  Story(
     id: 'naruto',
     title: 'Naruto',
     genre: ['Fantasy', 'Action'],
@@ -199,7 +216,7 @@ final List<Story> dummyComics = [
     totalReads: 1000,
     weeklyReads: 900,
   ),
-   Story(
+  Story(
     id: 'sl',
     title: 'Solo Leveling',
     genre: ['Action', 'Fantasy'],
@@ -289,5 +306,20 @@ final List<Story> dummyComics = [
     totalReads: 1900,
     weeklyReads: 1000,
   ),
-
 ];
+
+/// Same type only (novel → novels, comic → comics).
+/// Series sharing the most genres come first, then the rest by total reads.
+List<Story> similarStories(Story story, {int limit = 15}) {
+  int score(Story s) => s.genre.where(story.genre.contains).length;
+
+  final pool = story.isComic ? dummyComics : dummyNovels;
+
+  final others = pool.where((s) => s.id != story.id).toList()
+    ..sort((a, b) {
+      final byScore = score(b).compareTo(score(a));
+      return byScore != 0 ? byScore : b.totalReads.compareTo(a.totalReads);
+    });
+
+  return others.take(limit).toList();
+}
