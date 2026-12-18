@@ -8,6 +8,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:flutter/physics.dart';
 
 import '../config/ad_ids.dart';
 import '../data/download_queue.dart';
@@ -15,7 +16,11 @@ import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../widgets/novics_banner_ad.dart';
 import '../data/library_repository.dart';
+import '../widgets/app_image.dart';
+import '../widgets/flame_sheet.dart';
 import 'story_details_screen.dart';
+import '../utils/count_format.dart';
+import '../data/subscription_repository.dart';
 
 const String _sampleNovelText =
     'The wind carried the scent of rain across the quiet valley as the gates of the ancient archive finally swung open. For generations, storytellers had whispered of worlds bound between ink and imagination, waiting for someone bold enough to turn the first page.\n\n'
@@ -30,8 +35,15 @@ const List<({String name, Color bg, Color text})> _readerThemes = [
   (name: 'Light', bg: Color(0xFFFAF9F6), text: Color(0xFF1C1C1E)),
   (name: 'OLED', bg: Color(0xFF000000), text: Color(0xFFD1D1D6)),
 ];
+const List<({String name, String family})> _readerFonts = [
+  (name: 'Lora', family: 'Lora'),
+  (name: 'Literata', family: 'Literata'),
+  (name: 'Source Serif', family: 'SourceSerif4'),
+  (name: 'Merriweather', family: 'Merriweather'),
+  (name: 'Crimson Pro', family: 'CrimsonPro'),
+];
 
-enum _ReaderMenu { share, download, saveImage }
+enum _ReaderMenu { subscribe, share, download, saveImage }
 
 class ReaderComment {
   final String id;
@@ -43,6 +55,9 @@ class ReaderComment {
   int likes;
   bool isLiked;
   bool repliesOpen;
+  bool reported;
+  bool isSpoiler;
+  bool spoilerRevealed;
   final List<ReaderComment> replies;
 
   ReaderComment({
@@ -55,6 +70,9 @@ class ReaderComment {
     this.likes = 0,
     this.isLiked = false,
     this.repliesOpen = false,
+    this.reported = false,
+    this.isSpoiler = false,
+    this.spoilerRevealed = false,
     List<ReaderComment>? replies,
   }) : replies = replies ?? [];
 }
@@ -78,28 +96,40 @@ class StoryReaderScreen extends StatefulWidget {
 }
 
 class _StoryReaderScreenState extends State<StoryReaderScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   // Space reserved for the floating bars on novel pages.
   static const _topBarSpace = 64.0;
   static const _bottomBarSpace = 100.0;
   static const _horizontalPadding = 22.0;
+  static const int _maxCommentLength = 300;
   int get _totalChapters => widget.story.totalChapters;
 
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _completionKey = GlobalKey();
   final GlobalKey _captureKey = GlobalKey();
   final TextEditingController _commentController = TextEditingController();
+  final TransformationController _zoomController = TransformationController();
 
   bool _showOverlay = true;
   bool _capturing = false; // true only while a comic page is being saved
   double _scrollProgress = 0.0;
   double _fontSize = 17.5;
+  int _fontIndex = 0;
+  double _lineHeight = 1.8;
   int _themeIndex = 0;
   bool _isFollowing = false;
   bool _isLiked = false;
   bool _isNavigatingNext = false;
   bool _finishSent = false;
   bool _restoring = false;
+  bool _zoomed = false;
+  int _activePointers = 0;
+  late final AnimationController _flingController;
+  double _dragVelocity = 0; // finger speed in pixels per second
+  Duration? _lastMoveTime;
+  static const double _dragSensitivity =
+      1.4; // higher = moves further per swipe
+  StateSetter? _sheetRefresh; // refreshes the comments sheet after a delete
   bool get _isLastChapter => widget.chapterNumber >= _totalChapters;
 
   double? _topInset;
@@ -124,6 +154,81 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       _totalChapters,
       percent: _scrollProgress,
     );
+  }
+
+  void _onPointerCountChanged(int delta) {
+    _activePointers = (_activePointers + delta).clamp(0, 10);
+    if (delta > 0) {
+      // A new touch stops any running momentum
+      _flingController.stop();
+      _lastMoveTime = null;
+      _dragVelocity = 0;
+    }
+  }
+
+  void _onPointerDragged(PointerMoveEvent event) {
+    if (_zoomed || _activePointers != 1 || !_scrollController.hasClients) {
+      return;
+    }
+    final pos = _scrollController.position;
+
+    // Measure finger speed for the momentum after release
+    final last = _lastMoveTime;
+    if (last != null) {
+      final seconds = (event.timeStamp - last).inMicroseconds / 1e6;
+      if (seconds > 0) _dragVelocity = event.delta.dy / seconds;
+    }
+    _lastMoveTime = event.timeStamp;
+
+    final target = (pos.pixels - event.delta.dy * _dragSensitivity).clamp(
+      pos.minScrollExtent,
+      pos.maxScrollExtent,
+    );
+    _scrollController.jumpTo(target.toDouble());
+  }
+
+  void _onPointerReleased(PointerEvent event) {
+    _onPointerCountChanged(-1);
+    if (_activePointers != 0 || _zoomed || !_scrollController.hasClients) {
+      return;
+    }
+
+    // If the finger paused before lifting, there is no flick
+    final last = _lastMoveTime;
+    if (last == null ||
+        event.timeStamp - last > const Duration(milliseconds: 80)) {
+      _dragVelocity = 0;
+    }
+    _startFling();
+  }
+
+  void _startFling() {
+    if (_dragVelocity.abs() < 200) return;
+
+    final pos = _scrollController.position;
+    final simulation = ClampingScrollSimulation(
+      position: pos.pixels,
+      // Scrolling moves opposite to the finger
+      velocity: -_dragVelocity * _dragSensitivity,
+      friction: 0.015,
+    );
+    _flingController.value = pos.pixels;
+    _flingController.animateWith(simulation);
+  }
+
+  void _onFlingTick() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final value = _flingController.value.clamp(
+      pos.minScrollExtent,
+      pos.maxScrollExtent,
+    );
+    _scrollController.jumpTo(value.toDouble());
+  }
+
+  void _onZoomChanged() {
+    final zoomed = _zoomController.value.getMaxScaleOnAxis() > 1.01;
+    if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
   }
 
   /// Returns to the saved spot. Measures the chapter end first, so the
@@ -165,6 +270,14 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
         14.0,
         26.0,
       );
+      _fontIndex = (prefs.getInt('reader_font') ?? 0).clamp(
+        0,
+        _readerFonts.length - 1,
+      );
+      _lineHeight = (prefs.getDouble('reader_line_height') ?? 1.8).clamp(
+        1.4,
+        2.4,
+      );
     });
   }
 
@@ -172,6 +285,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('reader_theme', _themeIndex);
     await prefs.setDouble('reader_font_size', _fontSize);
+    await prefs.setInt('reader_font', _fontIndex);
+    await prefs.setDouble('reader_line_height', _lineHeight);
   }
 
   final List<ReaderComment> _sampleComments = [
@@ -224,6 +339,9 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     _loadPrefs(); // <-- new line
     WakelockPlus.enable();
     _scrollController.addListener(_updateProgress);
+    _zoomController.addListener(_onZoomChanged);
+    _flingController = AnimationController.unbounded(vsync: this)
+      ..addListener(_onFlingTick);
     _recordOpen();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _preloadPages();
@@ -243,6 +361,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     _scrollController.removeListener(_updateProgress);
     _scrollController.dispose();
     _commentController.dispose();
+    _flingController.dispose();
+    _zoomController.dispose();
     super.dispose();
     SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.manual,
@@ -276,9 +396,17 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
 
   /// Marks this chapter read once the "Completed" line is on screen.
   void _checkChapterEnd() {
-    if (_restoring || _finishSent || !mounted || !_scrollController.hasClients) return;
+    if (_restoring ||
+        _finishSent ||
+        !mounted ||
+        !_scrollController.hasClients) {
+      return;
+    }
 
-    if (_scrollController.position.userScrollDirection == ScrollDirection.idle) return;
+    if (_scrollController.position.userScrollDirection ==
+        ScrollDirection.idle) {
+      return;
+    }
 
     // Only count the chapter once the reader has scrolled
     if (_scrollController.offset <= 0) return;
@@ -394,10 +522,25 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     _savePrefs();
   }
 
+  void _changeLineHeight(double delta) {
+    setState(() {
+      _lineHeight = double.parse((_lineHeight + delta).toStringAsFixed(1))
+          .clamp(1.4, 2.4);
+    });
+    _savePrefs();
+  }
+
   // ---------- Top-right menu actions ----------
 
   Future<void> _onMenuSelected(_ReaderMenu action) async {
     switch (action) {
+      case _ReaderMenu.subscribe:
+        final nowSubscribed = subscriptionRepository.toggle(widget.story.id);
+        _snack(
+          nowSubscribed
+              ? 'Subscribed. You will get updates for this story'
+              : 'Unsubscribed',
+        );
       case _ReaderMenu.share:
         await _share();
       case _ReaderMenu.download:
@@ -450,6 +593,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
 
   /// Captures the visible comic page with the watermark and saves it to the gallery.
   Future<void> _saveImage() async {
+    _zoomController.value = Matrix4.identity();
     // Make sure the logo is decoded before the page is captured
     await precacheImage(const AssetImage(_watermarkAsset), context);
 
@@ -500,9 +644,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surface,
+      isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -521,7 +666,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                         child: GestureDetector(
                           onTap: () {
                             setState(() => _themeIndex = i);
-                            _savePrefs(); // <-- new line
+                            _savePrefs();
                             setSheetState(() {});
                           },
                           child: Container(
@@ -551,29 +696,59 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                   ],
                 ),
                 const SizedBox(height: 16),
-                Row(
+                _stepperRow(
+                  'Text size',
+                  _fontSize.toStringAsFixed(1),
+                  _fontSize > 14
+                      ? () {
+                          _changeFont(-1.5);
+                          setSheetState(() {});
+                        }
+                      : null,
+                  _fontSize < 26
+                      ? () {
+                          _changeFont(1.5);
+                          setSheetState(() {});
+                        }
+                      : null,
+                ),
+                _stepperRow(
+                  'Line spacing',
+                  _lineHeight.toStringAsFixed(1),
+                  _lineHeight > 1.4
+                      ? () {
+                          _changeLineHeight(-0.1);
+                          setSheetState(() {});
+                        }
+                      : null,
+                  _lineHeight < 2.4
+                      ? () {
+                          _changeLineHeight(0.1);
+                          setSheetState(() {});
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8),
+                const Text('Font'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    const Text('Text size'),
-                    const Spacer(),
-                    IconButton(
-                      icon: const Icon(Icons.text_decrease_rounded),
-                      onPressed: _fontSize > 14
-                          ? () {
-                              _changeFont(-1.5);
-                              setSheetState(() {});
-                            }
-                          : null,
-                    ),
-                    Text(_fontSize.toStringAsFixed(1)),
-                    IconButton(
-                      icon: const Icon(Icons.text_increase_rounded),
-                      onPressed: _fontSize < 26
-                          ? () {
-                              _changeFont(1.5);
-                              setSheetState(() {});
-                            }
-                          : null,
-                    ),
+                    for (var i = 0; i < _readerFonts.length; i++)
+                      ChoiceChip(
+                        label: Text(
+                          _readerFonts[i].name,
+                          style: TextStyle(fontFamily: _readerFonts[i].family),
+                        ),
+                        selected: _fontIndex == i,
+                        selectedColor: accent.withValues(alpha: 0.3),
+                        onSelected: (_) {
+                          setState(() => _fontIndex = i);
+                          _savePrefs();
+                          setSheetState(() {});
+                        },
+                      ),
                   ],
                 ),
               ],
@@ -581,6 +756,23 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _stepperRow(
+    String label,
+    String value,
+    VoidCallback? onMinus,
+    VoidCallback? onPlus,
+  ) {
+    return Row(
+      children: [
+        Text(label),
+        const Spacer(),
+        IconButton(icon: const Icon(Icons.remove_rounded), onPressed: onMinus),
+        SizedBox(width: 40, child: Text(value, textAlign: TextAlign.center)),
+        IconButton(icon: const Icon(Icons.add_rounded), onPressed: onPlus),
+      ],
     );
   }
 
@@ -676,6 +868,17 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                     color: AppColors.elevatedSurface,
                     onSelected: _onMenuSelected,
                     itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: _ReaderMenu.subscribe,
+                        child: _MenuRow(
+                          subscriptionRepository.isSubscribed(widget.story.id)
+                              ? Icons.notifications_active_outlined
+                              : Icons.add_alert_outlined,
+                          subscriptionRepository.isSubscribed(widget.story.id)
+                              ? 'Subscribed'
+                              : 'Subscribe',
+                        ),
+                      ),
                       const PopupMenuItem(
                         value: _ReaderMenu.share,
                         child: _MenuRow(Icons.share_outlined, 'Share'),
@@ -800,30 +1003,40 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       child: Stack(
         children: [
           Positioned.fill(
-            child: NotificationListener<ScrollMetricsNotification>(
-              onNotification: (_) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _updateProgress();
-                });
-                return false;
-              },
-              child: ListView(
-                controller: _scrollController,
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                padding: EdgeInsets.zero,
-                children: [
-                  ...samplePages.map(
-                    (pagePath) => Image.asset(
-                      pagePath,
-                      width: double.infinity,
-                      fit: BoxFit.fitWidth,
-                      cacheWidth: 1080,
-                    ),
+            child: Listener(
+              onPointerDown: (_) => _onPointerCountChanged(1),
+              onPointerUp: _onPointerReleased,
+              onPointerCancel: _onPointerReleased,
+              onPointerMove: _onPointerDragged,
+              child: InteractiveViewer(
+                transformationController: _zoomController,
+                minScale: 1.0,
+                maxScale: 4.0,
+                panEnabled: _zoomed,
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (_) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _updateProgress();
+                    });
+                    return false;
+                  },
+                  child: ListView(
+                    controller: _scrollController,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    children: [
+                      ...samplePages.map(
+                        (pagePath) => AppImage(
+                          path: pagePath,
+                          width: double.infinity,
+                          fit: BoxFit.fitWidth,
+                          cacheWidth: 1080,
+                        ),
+                      ),
+                      _buildEndOfChapterSection(accentColor),
+                    ],
                   ),
-                  _buildEndOfChapterSection(accentColor),
-                ],
+                ),
               ),
             ),
           ),
@@ -897,7 +1110,13 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
             children: [
               Text(
                 _sampleNovelText,
-                style: TextStyle(fontSize: _fontSize, height: 1.8, color: _ink),
+                style: TextStyle(
+                  fontFamily: _readerFonts[_fontIndex].family,
+                  fontFamilyFallback: const ['NotoSerifTamil'],
+                  fontSize: _fontSize,
+                  height: _lineHeight,
+                  color: _ink,
+                ),
               ),
               const SizedBox(height: 36),
               _buildEndOfChapterSection(accentColor, horizontalPadding: 0),
@@ -1023,6 +1242,21 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
 
           const SizedBox(height: 24),
 
+          Text(
+            'Become a Fan!',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: _ink,
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Donate box (under the ad)
+          _buildDonateBox(),
+          const SizedBox(height: 24),
+
           // You may also like (last chapter only)
           if (_isLastChapter) ...[
             _buildYouMayAlsoLike(),
@@ -1031,7 +1265,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
 
           // Comments
           Text(
-            'Comments ($_totalComments)',
+            'Comments (${formatCount(_totalComments)})',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -1060,6 +1294,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
               onReply: (p, t) =>
                   _showComments(accentColor, parent: p, target: t),
               onPercentTap: _jumpToPercent,
+              onReport: _reportComment,
               onToggleReplies: () =>
                   setState(() => c.repliesOpen = !c.repliesOpen),
             ),
@@ -1151,6 +1386,58 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     );
   }
 
+  Widget _buildDonateBox() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _ink.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _ink.withValues(alpha: 0.12)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.story.isComic
+                    ? 'Donate to the artist with Flames'
+                    : 'Donate to the author with Flames',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: _ink,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 40,
+                child: ElevatedButton(
+                  onPressed: () => showFlameSheet(context, widget.story),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.pureWhite,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Image.asset(
+                    'assets/icons/flame.png',
+                    width: 30,
+                    height: 30,
+                    cacheWidth: 96,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildNextChapterCard() {
     return Material(
       color: _ink.withValues(alpha: 0.08),
@@ -1166,12 +1453,12 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: Image.asset(
-                  widget.story.coverPath,
+                child: AppImage(
+                  path: widget.story.coverPath,
                   width: 72,
                   height: 82,
-                  fit: BoxFit.cover,
                   cacheWidth: 360,
+                  compact: true,
                 ),
               ),
               const SizedBox(width: 12),
@@ -1216,6 +1503,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     bool isReply = false,
     required VoidCallback onLike,
     required VoidCallback onReply,
+    required VoidCallback onReport, // <-- new line
     VoidCallback? onPercentTap,
   }) {
     final accent = widget.story.isComic ? AppColors.comics : AppColors.novels;
@@ -1248,13 +1536,75 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${c.user} • ${c.time}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: muted,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${c.user} • ${c.time}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: muted,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 28,
+                      height: 24,
+                      child: PopupMenuButton<String>(
+                        padding: EdgeInsets.zero,
+                        tooltip: 'More',
+                        icon: Icon(
+                          Icons.more_horiz_rounded,
+                          size: 18,
+                          color: muted,
+                        ),
+                        color: AppColors.elevatedSurface,
+                        onSelected: (value) {
+                          if (value == 'delete') {
+                            _confirmDeleteComment(c);
+                          } else {
+                            onReport();
+                          }
+                        },
+                        itemBuilder: (_) => c.user == 'You'
+                            ? const [
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 20,
+                                        color: Colors.redAccent,
+                                      ),
+                                      SizedBox(width: 12),
+                                      Text(
+                                        'Delete',
+                                        style: TextStyle(
+                                          color: Colors.redAccent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ]
+                            : [
+                                PopupMenuItem(
+                                  value: 'report',
+                                  enabled: !c.reported,
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.flag_outlined, size: 20),
+                                      const SizedBox(width: 12),
+                                      Text(c.reported ? 'Reported' : 'Report'),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Row(
@@ -1277,22 +1627,62 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                         ),
                       ),
                     Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            if (c.replyTo != null)
-                              TextSpan(
-                                text: '@${c.replyTo} ',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: ink,
+                      child: c.isSpoiler && !c.spoilerRevealed
+                          ? GestureDetector(
+                              onTap: () {
+                                setState(() => c.spoilerRevealed = true);
+                                _sheetRefresh?.call(() {});
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: muted.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.visibility_off_outlined,
+                                      size: 14,
+                                      color: muted,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Spoiler Alert · Tap to show',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: muted,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            TextSpan(text: c.text),
-                          ],
-                        ),
-                        style: TextStyle(fontSize: 13, height: 1.4, color: ink),
-                      ),
+                            )
+                          : Text.rich(
+                              TextSpan(
+                                children: [
+                                  if (c.replyTo != null)
+                                    TextSpan(
+                                      text: '@${c.replyTo} ',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: ink,
+                                      ),
+                                    ),
+                                  TextSpan(text: c.text),
+                                ],
+                              ),
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.4,
+                                color: ink,
+                              ),
+                            ),
                     ),
                   ],
                 ),
@@ -1312,7 +1702,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                           ),
                           if (c.likes > 0) ...[
                             const SizedBox(width: 4),
-                            Text('${c.likes}', style: actionStyle),
+                            Text(formatCount(c.likes), style: actionStyle),
                           ],
                         ],
                       ),
@@ -1341,6 +1731,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     required Color muted,
     required void Function(ReaderComment) onLike,
     required void Function(ReaderComment parent, ReaderComment target) onReply,
+    required void Function(ReaderComment) onReport,
     required void Function(int percent) onPercentTap,
     required VoidCallback onToggleReplies,
   }) {
@@ -1360,6 +1751,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
           muted: muted,
           onLike: () => onLike(c),
           onReply: () => onReply(c, c),
+          onReport: () => onReport(c),
           onPercentTap: c.percent == null
               ? null
               : () => onPercentTap(c.percent!),
@@ -1392,6 +1784,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                     isReply: true,
                     onLike: () => onLike(r),
                     onReply: () => onReply(c, r),
+                    onReport: () => onReport(r),
                     onPercentTap: r.percent == null
                         ? null
                         : () => onPercentTap(r.percent!),
@@ -1403,6 +1796,79 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     );
   }
 
+  Future<void> _confirmDeleteComment(ReaderComment c) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete comment?'),
+        content: const Text('This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Delete',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    setState(() {
+      _sampleComments.remove(c);
+      for (final top in _sampleComments) {
+        top.replies.remove(c);
+      }
+    });
+    _sheetRefresh?.call(() {}); // update the comments sheet if it is open
+  }
+
+  Future<void> _reportComment(ReaderComment c) async {
+    if (c.reported) {
+      _snack('You already reported this comment');
+      return;
+    }
+
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'Report comment',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+            for (final r in const [
+              'Spam or ads',
+              'Abusive or hateful',
+              'Other',
+            ])
+              ListTile(
+                leading: const Icon(Icons.flag_outlined),
+                title: Text(r),
+                onTap: () => Navigator.pop(sheetContext, r),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (reason == null || !mounted) return;
+    setState(() => c.reported = true);
+    _snack('Thanks, we will review this comment');
+  }
+
   // ---------- Comments bottom sheet ----------
 
   void _showComments(
@@ -1411,6 +1877,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     ReaderComment? target,
   }) {
     int? taggedPercent; // position the user tagged in the composer
+    bool spoilerTag = false; // the comment being written is a spoiler
     ReaderComment? replyParent =
         parent; // top-level comment being replied under
     ReaderComment? replyTarget = target; // comment the reply is for
@@ -1432,6 +1899,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
               final percent = taggedPercent;
               final parentComment = replyParent;
               final targetComment = replyTarget;
+              final isSpoiler = spoilerTag;
+              spoilerTag = false;
 
               final newComment = ReaderComment(
                 id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -1440,6 +1909,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                 text: text,
                 percent: percent,
                 replyTo: targetComment?.user,
+                isSpoiler: isSpoiler,
               );
 
               _commentController.clear();
@@ -1457,6 +1927,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
 
               setSheetState(() {});
             }
+
+            _sheetRefresh = setSheetState;
 
             return PopScope(
               canPop: false,
@@ -1521,6 +1993,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                                       Navigator.pop(sheetContext);
                                       _jumpToPercent(percent);
                                     },
+                                    onReport: _reportComment,
                                     onToggleReplies: () {
                                       setState(
                                         () => c.repliesOpen = !c.repliesOpen,
@@ -1567,6 +2040,46 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                                     ],
                                   ),
                                 ),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: SizedBox(
+                                    height: 32,
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          'Spoiler alert',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: spoilerTag
+                                                ? AppColors.pureWhite
+                                                : AppColors.secondaryText,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Transform.translate(
+                                          offset: const Offset(-6, 0),
+                                          child: Transform.scale(
+                                            scale: 0.65,
+                                            child: Switch(
+                                              value: spoilerTag,
+                                              activeThumbColor:
+                                                  AppColors.pureWhite,
+                                              activeTrackColor: AppColors
+                                                  .pureWhite
+                                                  .withValues(alpha: 0.4),
+                                              onChanged: (v) => setSheetState(
+                                                () => spoilerTag = v,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                               Row(
                                 children: [
                                   IconButton(
@@ -1605,6 +2118,30 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                                     child: TextField(
                                       controller: _commentController,
                                       cursorColor: accentColor,
+                                      maxLength: _maxCommentLength,
+                                      buildCounter:
+                                          (
+                                            context, {
+                                            required currentLength,
+                                            required isFocused,
+                                            required maxLength,
+                                          }) {
+                                            if (currentLength <
+                                                _maxCommentLength - 50) {
+                                              return null;
+                                            }
+                                            return Text(
+                                              '$currentLength/$_maxCommentLength',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color:
+                                                    currentLength >=
+                                                        _maxCommentLength
+                                                    ? Colors.redAccent
+                                                    : AppColors.secondaryText,
+                                              ),
+                                            );
+                                          },
                                       textInputAction: TextInputAction.send,
                                       onSubmitted: (_) => send(),
                                       decoration: InputDecoration(
@@ -1651,7 +2188,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
           },
         );
       },
-    );
+    ).whenComplete(() => _sheetRefresh = null);
   }
 }
 

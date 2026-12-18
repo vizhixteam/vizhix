@@ -10,6 +10,7 @@ import '../theme/app_text_styles.dart';
 import '../widgets/novics_banner_ad.dart';
 import 'story_details_screen.dart';
 import 'story_reader_screen.dart';
+import '../widgets/app_image.dart';
 
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
@@ -258,12 +259,12 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: Image.asset(
-                  story.coverPath,
+                child: AppImage(
+                  path: story.coverPath,
                   width: 72,
                   height: 105,
-                  fit: BoxFit.cover,
                   cacheWidth: 320,
+                  compact: true,
                 ),
               ),
               const SizedBox(width: 14),
@@ -479,10 +480,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: isGrid ? double.infinity : 108,
                     height: 158,
                     color: AppColors.surface,
-                    child: Image.asset(
-                      story.coverPath,
-                      fit: BoxFit.cover,
+                    child: AppImage(
+                      path: story.coverPath,
+                      width: isGrid ? double.infinity : 108,
+                      height: 158,
                       cacheWidth: 360,
+                      compact: true,
                     ),
                   ),
                 ],

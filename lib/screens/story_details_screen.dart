@@ -1,11 +1,16 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import 'story_reader_screen.dart';
 import '../data/library_repository.dart';
+import '../widgets/app_image.dart';
+import '../data/wallet_repository.dart';
+import '../utils/count_format.dart';
+import '../data/subscription_repository.dart';
 
 class StoryDetailsScreen extends StatefulWidget {
   final Story story;
@@ -64,7 +69,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
           story: widget.story,
           chapterNumber: chapterNumber,
           isImageChapter: isImageChapter,
-          startPercent: percent, 
+          startPercent: percent,
         ),
       ),
     );
@@ -92,6 +97,52 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
             pinned: true,
             backgroundColor: AppColors.background,
             actions: [
+              ListenableBuilder(
+                listenable: subscriptionRepository,
+                builder: (context, _) {
+                  final subscribed = subscriptionRepository.isSubscribed(
+                    story.id,
+                  );
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: OutlinedButton(
+                        onPressed: () {
+                          final nowSubscribed = subscriptionRepository.toggle(
+                            story.id,
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                nowSubscribed
+                                    ? 'Subscribed. You will get updates for this story'
+                                    : 'Unsubscribed',
+                              ),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: subscribed
+                              ? AppColors.pureWhite
+                              : AppColors.pureWhite,
+                          backgroundColor: subscribed
+                              ? Colors.transparent
+                              : Colors.transparent,
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.5),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                        child: Text(subscribed ? 'Subscribed' : '+ Subscribe'),
+                      ),
+                    ),
+                  );
+                },
+              ),
               IconButton(
                 icon: Icon(
                   _isBookmarked
@@ -117,7 +168,14 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
               ),
               IconButton(
                 icon: const Icon(Icons.share_outlined),
-                onPressed: () {},
+                color: AppColors.pureWhite,
+                tooltip: 'Share',
+                onPressed: () => SharePlus.instance.share(
+                  ShareParams(
+                    text:
+                        'Read ${story.title} by ${story.creatorName} on Novics',
+                  ),
+                ),
               ),
             ],
             flexibleSpace: FlexibleSpaceBar(
@@ -177,11 +235,10 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(12),
-                            child: Image.asset(
-                              story.coverPath,
+                            child: AppImage(
+                              path: story.coverPath,
                               width: 115,
                               height: 168,
-                              fit: BoxFit.cover,
                               cacheWidth: 360,
                             ),
                           ),
@@ -235,23 +292,41 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.remove_red_eye_outlined,
-                                    size: 15,
-                                    color: badgeColor,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${story.totalReads} reads',
-                                    style: TextStyle(
-                                      color: AppColors.primaryText,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
+                              ListenableBuilder(
+                                listenable: walletRepository,
+                                builder: (context, _) => Row(
+                                  children: [
+                                    Icon(
+                                      Icons.remove_red_eye_outlined,
+                                      size: 15,
+                                      color: badgeColor,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${formatCount(story.totalReads)} reads',
+                                      style: TextStyle(
+                                        color: AppColors.primaryText,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Image.asset(
+                                      'assets/icons/flame.png',
+                                      width: 20,
+                                      height: 20,
+                                      cacheWidth: 96,
+                                    ),
+                                    Text(
+                                      '${formatCount(walletRepository.totalFlamesFor(story))} Flames',
+                                      style: TextStyle(
+                                        color: AppColors.primaryText,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -312,12 +387,40 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                               height: 1.5,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 2),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  if (story.subgenre.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final tag in story.subgenre)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(
+                              tag,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.secondaryText,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+
                   // Episodes Section Header
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -371,12 +474,12 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
-                            Image.asset(
-                              story.coverPath,
+                            AppImage(
+                              path: story.coverPath,
                               width: 68,
                               height: 54,
-                              fit: BoxFit.cover,
                               cacheWidth: 200,
+                              compact: true,
                             ),
                             Container(
                               width: 68,
@@ -401,10 +504,8 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              isImageChapter
-                                  ? (story.isComic
-                                        ? 'Visual Comic Chapter'
-                                        : 'Designed Page Chapter')
+                              story.isComic
+                                  ? 'Visual Comic Episode'
                                   : 'Text Novel Chapter',
 
                               style: TextStyle(

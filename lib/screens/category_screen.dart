@@ -4,6 +4,7 @@ import 'package:novics/screens/story_details_screen.dart';
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_image.dart';
 
 class AllCategoryScreen extends StatefulWidget {
   final String initialCategory;
@@ -145,10 +146,12 @@ class _AllCategoryScreenState extends State<AllCategoryScreen> {
                                     width: double.infinity,
                                     height: 158,
                                     color: AppColors.surface,
-                                    child: Image.asset(
-                                      topic.coverPath,
-                                      fit: BoxFit.cover,
+                                    child: AppImage(
+                                      path: topic.coverPath,
+                                      width: double.infinity,
+                                      height: 158,
                                       cacheWidth: 360,
+                                      compact: true,
                                     ),
                                   ),
                                 ],

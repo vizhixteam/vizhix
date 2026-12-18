@@ -5,6 +5,7 @@ import '../data/library_repository.dart';
 import '../models/library_entry.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_image.dart';
 import 'story_details_screen.dart';
 import 'story_reader_screen.dart';
 
@@ -258,12 +259,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: Image.asset(
-              task.story.coverPath,
+            child: AppImage(
+              path: task.story.coverPath,
               width: 40,
               height: 56,
-              fit: BoxFit.cover,
               cacheWidth: 120,
+              compact: true,
             ),
           ),
           const SizedBox(width: 12),
@@ -476,12 +477,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
             // Cover (all sections)
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                story.coverPath,
+              child: AppImage(
+                path: story.coverPath,
                 width: 96,
                 height: 128,
-                fit: BoxFit.cover,
                 cacheWidth: 240,
+                compact: true,
               ),
             ),
             const SizedBox(width: 14),

@@ -2,25 +2,29 @@ class Story {
   final String id;
   final String title;
   final List<String> genre;
+  final List<String> subgenre;
   final String coverPath;
   final bool isComic;
   final DateTime? createdAt;
   final int totalReads;
   final int weeklyReads;
   final int totalChapters; // field
+  final int totalFlames;
   final String? creator; // null until you have real data
   bool isImageChapter(int chapter) => isComic;
+
   /// Comics are image chapters. Novels are always text.
   /// Placeholder: one chapter per week after the series was created.
   /// Replace with the real release date from the server later.
   DateTime releaseDate(int chapter) => (createdAt ?? DateTime(2026, 1, 1)).add(
     Duration(days: 7 * (chapter - 1)),
   );
-  
+
   const Story({
     required this.id,
     required this.title,
     required this.genre,
+    required this.subgenre,
     required this.coverPath,
     this.isComic = false,
     this.createdAt,
@@ -28,6 +32,7 @@ class Story {
     this.weeklyReads = 0,
     this.totalChapters = 5,
     this.creator,
+    this.totalFlames = 0,
   });
 
   String get primaryGenre => genre.isEmpty ? '' : genre.first;
@@ -39,6 +44,7 @@ final List<Story> dummyNovels = [
     id: 'ring',
     title: 'Fellowship of the Ring',
     genre: ['Fantasy', 'Adventure'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/thefellowshipofring.jpg',
     createdAt: DateTime(2026, 11, 28),
     totalReads: 1200,
@@ -48,6 +54,7 @@ final List<Story> dummyNovels = [
     id: 'pride',
     title: 'Pride and Prejudice',
     genre: ['Romance'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/predgeandprodice.jpg',
     createdAt: DateTime(2026, 11, 28),
     totalReads: 1200,
@@ -57,6 +64,7 @@ final List<Story> dummyNovels = [
     id: 'great',
     title: 'The Great Gatsby',
     genre: ['Sci-Fi', 'Adventure'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/thegreatgratsy.jpg',
     createdAt: DateTime(2026, 10, 20),
     totalReads: 1100,
@@ -66,6 +74,7 @@ final List<Story> dummyNovels = [
     id: 'bird',
     title: 'To Kill a Mockingbird',
     genre: ['Adventure', 'Historical'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/mockingbird.jpg',
     createdAt: DateTime(2026, 10, 28),
     totalReads: 1300,
@@ -75,6 +84,7 @@ final List<Story> dummyNovels = [
     id: 'lostime',
     title: 'In Search of Lost Time',
     genre: ['Thriller', 'Romance'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/insearchoflasttime.jpg',
     createdAt: DateTime(2026, 11, 20),
     totalReads: 1500,
@@ -84,6 +94,7 @@ final List<Story> dummyNovels = [
     id: 'march',
     title: 'Middlemarch',
     genre: ['Action', 'Historical'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/middlemarch.jpg',
     createdAt: DateTime(2026, 10, 8),
     totalReads: 1200,
@@ -93,6 +104,7 @@ final List<Story> dummyNovels = [
     id: 'moby',
     title: 'Moby Dick',
     genre: ['Comedy', 'Fantasy'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/mobydick.jpeg',
     createdAt: DateTime(2026, 11, 8),
     totalReads: 1200,
@@ -103,6 +115,7 @@ final List<Story> dummyNovels = [
     id: 'years',
     title: 'One Hundred Years of Solitude',
     genre: ['Horror', 'Romance'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/onehundredyearsofsoltide.jpg',
     createdAt: DateTime(2026, 11, 9),
     totalReads: 2000,
@@ -113,6 +126,7 @@ final List<Story> dummyNovels = [
     id: 'light',
     title: 'To the Lighthouse',
     genre: ['Historical', 'Adventure'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/tothelighthouse.jpg',
     createdAt: DateTime(2026, 9, 28),
     totalReads: 3000,
@@ -122,6 +136,7 @@ final List<Story> dummyNovels = [
     id: '1984',
     title: '1984',
     genre: ['Fantasy', 'Sci-Fi'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/1984.jpg',
     createdAt: DateTime(2026, 10, 27),
     totalReads: 1100,
@@ -131,6 +146,7 @@ final List<Story> dummyNovels = [
     id: 'beloved',
     title: 'Beloved',
     genre: ['Romance', 'Historical'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/beloved.jpg',
     createdAt: DateTime(2026, 8, 27),
     totalReads: 1300,
@@ -140,6 +156,7 @@ final List<Story> dummyNovels = [
     id: 'don',
     title: 'Don Quixote',
     genre: ['Sci-Fi', 'Comedy'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/donquichottie.jpg',
     createdAt: DateTime(2026, 10, 26),
     totalReads: 1500,
@@ -149,6 +166,7 @@ final List<Story> dummyNovels = [
     id: 'frank',
     title: 'Frankenstein',
     genre: ['Adventure', 'Horror'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/frankenkeln.jpeg',
     createdAt: DateTime(2026, 10, 21),
     totalReads: 1800,
@@ -159,6 +177,7 @@ final List<Story> dummyNovels = [
     id: 'ulysses',
     title: 'Ulysses',
     genre: ['Thriller', 'Romance'],
+    subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/ulysses.jpg',
     createdAt: DateTime(2026, 10, 28),
     totalReads: 1900,
@@ -167,6 +186,7 @@ final List<Story> dummyNovels = [
   Story(
     id: 'thelord',
     title: 'The Lord of the Rings',
+    subgenre: ['Romance', 'Slice of Life'],
     genre: ['Action', 'Fantasy'],
     coverPath: 'assets/images/Novel_covers/thelordoftherings.gif',
     createdAt: DateTime(2026, 10, 29),
@@ -180,6 +200,7 @@ final List<Story> dummyComics = [
     id: 'aot',
     title: 'Attack on Titan',
     genre: ['Action', 'Fantasy'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manga_covers/aot_v1.webp',
     isComic: true,
     createdAt: DateTime(2024, 11, 28),
@@ -190,6 +211,7 @@ final List<Story> dummyComics = [
     id: 'naruto',
     title: 'Naruto',
     genre: ['Fantasy', 'Action'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manga_covers/naruto_v72.jpeg',
     isComic: true,
     createdAt: DateTime(2022, 11, 28),
@@ -200,6 +222,7 @@ final List<Story> dummyComics = [
     id: 'jjk',
     title: 'Jujutsu Kaisen',
     genre: ['Fantasy', 'Action'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manga_covers/jjk_v1.jpeg',
     isComic: true,
     createdAt: DateTime(2026, 11, 28),
@@ -210,6 +233,7 @@ final List<Story> dummyComics = [
     id: 'look',
     title: 'Lookism',
     genre: ['Comedy', 'Fantasy'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manhwa_covers/look_v16.jpeg',
     isComic: true,
     createdAt: DateTime(2026, 11, 1),
@@ -220,6 +244,7 @@ final List<Story> dummyComics = [
     id: 'sl',
     title: 'Solo Leveling',
     genre: ['Action', 'Fantasy'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manhwa_covers/sl_v7.jpg',
     isComic: true,
     createdAt: DateTime(2026, 10, 28),
@@ -230,6 +255,7 @@ final List<Story> dummyComics = [
     id: 'tog',
     title: 'Tower of God',
     genre: ['Fantasy', 'Action'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manhwa_covers/tog_v10.jpg',
     isComic: true,
     createdAt: DateTime(2025, 10, 28),
@@ -240,6 +266,7 @@ final List<Story> dummyComics = [
     id: 'batman',
     title: 'Batman',
     genre: ['Thriller', 'Sci-Fi'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Comic_covers/batman_v1.jpg',
     isComic: true,
     createdAt: DateTime(2024, 10, 28),
@@ -250,6 +277,7 @@ final List<Story> dummyComics = [
     id: 'maus',
     title: 'Maus',
     genre: ['Slice of Life', 'Historical'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Comic_covers/maus_v1.jpg',
     isComic: true,
     createdAt: DateTime(2025, 10, 28),
@@ -260,6 +288,7 @@ final List<Story> dummyComics = [
     id: 'watch',
     title: 'Watchman',
     genre: ['Horror', 'Thriller'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Comic_covers/watchman_v1.jpg',
     isComic: true,
     createdAt: DateTime(2024, 10, 28),
@@ -270,6 +299,7 @@ final List<Story> dummyComics = [
     id: 'devi',
     title: 'Devi',
     genre: ['Sci-Fi', 'Romance'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Chithirakathai_cover/devi.jpg',
     isComic: true,
     createdAt: DateTime(2026, 1, 28),
@@ -280,6 +310,7 @@ final List<Story> dummyComics = [
     id: 'mayavi',
     title: 'Mayavi',
     genre: ['Comedy', 'Fantasy'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Chithirakathai_cover/mayavi.jpeg',
     isComic: true,
     createdAt: DateTime(2023, 1, 28),
@@ -290,6 +321,7 @@ final List<Story> dummyComics = [
     id: 'shiva',
     title: 'Shiva',
     genre: ['Slice of Life', 'Historical'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Chithirakathai_cover/shiva.jpg',
     isComic: true,
     createdAt: DateTime(2025, 10, 22),
@@ -300,6 +332,7 @@ final List<Story> dummyComics = [
     id: 'texwiller',
     title: 'Tex Willer',
     genre: ['Thriller', 'Sci-Fi'],
+    subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Chithirakathai_cover/tex_willer.jpg',
     isComic: true,
     createdAt: DateTime(2025, 10, 21),
