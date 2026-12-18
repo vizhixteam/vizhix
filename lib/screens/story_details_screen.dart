@@ -64,7 +64,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
           story: widget.story,
           chapterNumber: chapterNumber,
           isImageChapter: isImageChapter,
-          startPercent: percent,
+          startPercent: percent, 
         ),
       ),
     );
