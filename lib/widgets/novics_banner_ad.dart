@@ -8,7 +8,14 @@ class NovicsBannerAd extends StatefulWidget {
   /// Leave null for an adaptive banner that fits the screen width (Home).
   final AdSize? fixedSize;
 
-  const NovicsBannerAd({super.key, required this.adUnitId, this.fixedSize});
+  final VoidCallback? onImpression;
+
+  const NovicsBannerAd({
+    super.key,
+    required this.adUnitId,
+    this.fixedSize,
+    this.onImpression,
+  });
 
   @override
   State<NovicsBannerAd> createState() => _NovicsBannerAdState();
@@ -60,6 +67,7 @@ class _NovicsBannerAdState extends State<NovicsBannerAd> {
             _isLoaded = true;
           });
         },
+        onAdImpression: (ad) => widget.onImpression?.call(),
         onAdFailedToLoad: (ad, error) {
           ad.dispose();
           if (!mounted) return;

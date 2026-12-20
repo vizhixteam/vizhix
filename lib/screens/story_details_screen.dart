@@ -11,6 +11,11 @@ import '../widgets/app_image.dart';
 import '../data/wallet_repository.dart';
 import '../utils/count_format.dart';
 import '../data/subscription_repository.dart';
+import '../data/unlock_repository.dart';
+import '../widgets/unlock_sheet.dart';
+import '../utils/snack.dart';
+
+import 'package:flutter_svg/flutter_svg.dart';
 
 class StoryDetailsScreen extends StatefulWidget {
   final Story story;
@@ -37,23 +42,114 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
   void initState() {
     super.initState();
     libraryRepository.addListener(_onLibraryChanged);
+    unlockRepository.addListener(_onLibraryChanged);
   }
 
   @override
   void dispose() {
     libraryRepository.removeListener(_onLibraryChanged);
+    unlockRepository.removeListener(_onLibraryChanged);
     super.dispose();
   }
 
   void _onLibraryChanged() {
     if (mounted) setState(() {});
   }
-  // ...
 
-  void _openChapter(int chapterNumber, bool isImageChapter) {
+  // ...
+  Widget _unlockLegend(Story story) {
+    final textStyle = TextStyle(fontSize: 11, color: AppColors.secondaryText);
+
+    return Wrap(
+      spacing: 14,
+      runSpacing: 6,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.lock_open_rounded, size: 14, color: AppColors.success),
+            const SizedBox(width: 4),
+            Text('Unlocked by you', style: textStyle),
+          ],
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.ondemand_video_rounded,
+              size: 14,
+              color: AppColors.primary,
+            ),
+            const SizedBox(width: 4),
+            Text('Watch an ad', style: textStyle),
+          ],
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.monetization_on_rounded, size: 14, color: _coinGold),
+            const SizedBox(width: 4),
+            Text('Coins', style: textStyle),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static const Color _coinGold = Color(0xFFFFC83D);
+
+  Widget _episodeTrailing(Story story, int chapterNum) {
+    // Unlocked by the reader (coins or ad): green open padlock, stays forever
+    if (unlockRepository.isUnlockedByReader(story, chapterNum)) {
+      return Icon(Icons.lock_open_rounded, size: 18, color: AppColors.success);
+    }
+
+    // Free episode: nothing
+    if (!unlockRepository.isLocked(story, chapterNum)) {
+      return const SizedBox.shrink();
+    }
+
+    // Locked: ad icon (purple if usable now, grey if not yet) and gold coin price
+    final adState = unlockRepository.adIconState(story, chapterNum);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (adState != AdState.none) ...[
+          Icon(
+            Icons.ondemand_video_rounded,
+            size: 18,
+            color: adState == AdState.active
+                ? AppColors.primary
+                : AppColors.mutedText,
+          ),
+          const SizedBox(width: 8),
+        ],
+        Icon(Icons.monetization_on_rounded, size: 18, color: _coinGold),
+        const SizedBox(width: 3),
+        Text(
+          '${unlockRepository.coinPrice(story)}',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: _coinGold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openChapter(int chapterNumber, bool isImageChapter) async {
+    if (unlockRepository.isLocked(widget.story, chapterNumber)) {
+      final unlocked = await showUnlockSheet(
+        context,
+        widget.story,
+        chapterNumber,
+      );
+      if (!unlocked || !mounted) return;
+    }
+
     final entry = libraryRepository.entryFor(widget.story.id);
 
-    // Resume only the chapter the reader was in the middle of.
     double percent = 0.0;
     if (entry != null &&
         !entry.isCompleted &&
@@ -62,6 +158,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
       percent = entry.resumePercent;
     }
 
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -111,15 +208,11 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           final nowSubscribed = subscriptionRepository.toggle(
                             story.id,
                           );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                nowSubscribed
-                                    ? 'Subscribed. You will get updates for this story'
-                                    : 'Unsubscribed',
-                              ),
-                              duration: const Duration(seconds: 2),
-                            ),
+                          showAppSnack(
+                            context,
+                            nowSubscribed
+                                ? 'Subscribed. You will get updates for this story'
+                                : 'Unsubscribed',
                           );
                         },
                         style: OutlinedButton.styleFrom(
@@ -154,15 +247,11 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                   final wasBookmarked = _isBookmarked;
                   await libraryRepository.toggleBookmarkById(widget.story.id);
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        wasBookmarked
-                            ? 'Removed from Library'
-                            : 'Added to your Library',
-                      ),
-                      duration: const Duration(seconds: 1),
-                    ),
+                  showAppSnack(
+                    context,
+                    wasBookmarked
+                        ? 'Removed from Library'
+                        : 'Added to your Library',
                   );
                 },
               ),
@@ -185,10 +274,12 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                   // Blurred Cover Backdrop
                   ImageFiltered(
                     imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                    child: Image.asset(
-                      story.coverPath,
-                      fit: BoxFit.cover,
+                    child: AppImage(
+                      path: story.coverPath,
+                      width: double.infinity,
+                      height: 290,
                       cacheWidth: 300,
+                      compact: true,
                     ),
                   ),
                   Container(
@@ -311,11 +402,10 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                                       ),
                                     ),
                                     const SizedBox(width: 12),
-                                    Image.asset(
-                                      'assets/icons/flame.png',
-                                      width: 20,
-                                      height: 20,
-                                      cacheWidth: 96,
+                                    SvgPicture.asset(
+                                      'assets/icons/flame.svg',
+                                      width: 26,
+                                      height: 26,
                                     ),
                                     Text(
                                       '${formatCount(walletRepository.totalFlamesFor(story))} Flames',
@@ -441,6 +531,14 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                       ),
                     ],
                   ),
+                  if (chapters.any(
+                    (c) =>
+                        unlockRepository.isLocked(story, c) ||
+                        unlockRepository.isUnlockedByReader(story, c),
+                  )) ...[
+                    const SizedBox(height: 10),
+                    _unlockLegend(story),
+                  ],
                 ],
               ),
             ),
@@ -504,10 +602,8 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              story.isComic
-                                  ? 'Visual Comic Episode'
-                                  : 'Text Novel Chapter',
-
+                              unlockRepository.freeInLabel(story, chapterNum) ??
+                                  _formatDate(story.releaseDate(chapterNum)),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: AppColors.secondaryText,
@@ -516,13 +612,16 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           ],
                         ),
                       ),
-                      Text(
-                        _formatDate(story.releaseDate(chapterNum)),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.secondaryText,
+                      if (unlockRepository.isLocked(story, chapterNum))
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Icon(
+                            Icons.lock_outline_rounded,
+                            size: 16,
+                            color: AppColors.secondaryText,
+                          ),
                         ),
-                      ),
+                      _episodeTrailing(story, chapterNum),
                     ],
                   ),
                 ),

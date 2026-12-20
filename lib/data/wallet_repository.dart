@@ -50,6 +50,14 @@ class WalletRepository extends ChangeNotifier {
     notifyListeners();
     return true;
   }
+
+  /// Spend coins. Returns false if the balance is too low.
+  bool spendCoins(int amount) {
+    if (_coins < amount) return false;
+    _coins -= amount;
+    notifyListeners();
+    return true;
+  }
 }
 
 final walletRepository = WalletRepository();

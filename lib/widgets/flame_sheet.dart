@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/wallet_repository.dart';
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
+import '../data/local_revenue_service.dart';
+import '../utils/snack.dart';
 
 const List<int> _sendOptions = [1, 5, 10];
 
@@ -22,11 +25,10 @@ Future<void> showFlameSheet(BuildContext context, Story story) {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Image.asset(
-                  'assets/icons/flame.png',
-                  width: 30,
-                  height: 30,
-                  cacheWidth: 96,
+                SvgPicture.asset(
+                  'assets/icons/flame.svg',
+                  width: 26,
+                  height: 26,
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -51,11 +53,17 @@ Future<void> showFlameSheet(BuildContext context, Story story) {
                         onPressed: () {
                           final ok = w.sendFlames(story.id, n);
                           if (!ok) {
-                            _snack(context, 'Not enough Flames. Get more below.');
+                            _snack(
+                              context,
+                              'Not enough Flames. Get more below.',
+                            );
                             return;
                           }
+                          _snack(
+                            context,
+                            'Sent $n Flame${n > 1 ? 's' : ''} to ${story.creatorName}',
+                          );
                           Navigator.pop(sheetContext);
-                          _snack(context, 'Sent $n Flame${n > 1 ? 's' : ''} to ${story.creatorName}');
                         },
                       ),
                   ],
@@ -71,9 +79,12 @@ Future<void> showFlameSheet(BuildContext context, Story story) {
                 OutlinedButton(
                   onPressed: () {
                     final ok = w.convertCoinsToFlames(1);
-                    _snack(context, ok
-                        ? 'Got 1 Flame for $coinsPerFlame coins'
-                        : 'Not enough coins');
+                    _snack(
+                      context,
+                      ok
+                          ? 'Got 1 Flame for $coinsPerFlame coins'
+                          : 'Not enough coins',
+                    );
                   },
                   child: Text('1 Flame · $coinsPerFlame coins'),
                 ),
@@ -117,7 +128,5 @@ Future<void> showFlameSheet(BuildContext context, Story story) {
 }
 
 void _snack(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-  );
+  showAppSnack(context, message);
 }

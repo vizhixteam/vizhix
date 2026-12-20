@@ -215,6 +215,10 @@ class LibraryRepository extends ChangeNotifier {
             where: 'series_id = ?',
             whereArgs: [id],
           );
+        case LibraryFilter.subscribed:
+          break; // handled in the Library screen
+        case LibraryFilter.unlocked:
+          break; // handled in the Library screen
       }
     }
 

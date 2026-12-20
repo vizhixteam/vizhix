@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../config/ad_ids.dart';
@@ -11,6 +13,10 @@ import '../widgets/novics_banner_ad.dart';
 import 'story_details_screen.dart';
 import 'story_reader_screen.dart';
 import '../widgets/app_image.dart';
+import 'notifications_screen.dart';
+import 'store_screen.dart';
+import 'story_list_screen.dart';
+import 'ranking_list_screen.dart';
 
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
@@ -42,6 +48,58 @@ class _HomeScreenState extends State<HomeScreen> {
       });
 
     return ['All', ...sorted];
+  }
+
+  /// "You May Also Like" score, 0 to 1 (higher is shown first).
+  /// 50% weekly reads (momentum), 30% total reads (popularity),
+  /// 20% freshness (full bonus for 30 days, fading to 0 by 365 days).
+  /// Reads use a log scale so one huge series can't hide the rest.
+  List<Story> _youMayAlsoLike(
+    List<Story> typeFiltered,
+    List<Story> trending,
+    List<Story> popular,
+  ) {
+    final topIds = <String>{
+      for (final s in trending.take(15)) s.id,
+      for (final s in popular.take(15)) s.id,
+    };
+
+    final candidates = typeFiltered
+        .where((s) => !topIds.contains(s.id))
+        .toList();
+    if (candidates.isEmpty) return candidates;
+
+    final now = DateTime.now();
+
+    final maxWeekly = candidates.fold<int>(
+      0,
+      (m, s) => s.weeklyReads > m ? s.weeklyReads : m,
+    );
+    final maxTotal = candidates.fold<int>(
+      0,
+      (m, s) => s.totalReads > m ? s.totalReads : m,
+    );
+
+    double logNorm(int value, int maxValue) {
+      if (maxValue <= 0) return 0;
+      return log(1 + value) / log(1 + maxValue);
+    }
+
+    double freshness(Story s) {
+      final created = s.createdAt ?? now.subtract(const Duration(days: 365));
+      final days = now.difference(created).inDays;
+      if (days <= 30) return 1;
+      if (days >= 365) return 0;
+      return 1 - (days - 30) / (365 - 30);
+    }
+
+    double score(Story s) =>
+        0.5 * logNorm(s.weeklyReads, maxWeekly) +
+        0.3 * logNorm(s.totalReads, maxTotal) +
+        0.2 * freshness(s);
+
+    candidates.sort((a, b) => score(b).compareTo(score(a)));
+    return candidates;
   }
 
   // Series the reader is in the middle of, most recently read first.
@@ -99,14 +157,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final popularStories = [...typeFilteredStories]
       ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
-    // 4. Filter by Category and sort by Most Popular (totalReads) first
-    final categoryFilteredStories =
-        (_selectedCategory == 'All'
-              ? typeFilteredStories
-              : typeFilteredStories
-                    .where((s) => s.genre.contains(_selectedCategory))
-                    .toList())
-          ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+    // 4. Filter by category, most read first
+    final categoryBase = _selectedCategory == 'All'
+        ? typeFilteredStories
+        : typeFilteredStories
+              .where((s) => s.genre.contains(_selectedCategory))
+              .toList();
+    final categoryFilteredStories = [...categoryBase]
+      ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+
+    // 5. You May Also Like: skips the top 15 of Trending and Popular
+    final youMayAlsoLike = _youMayAlsoLike(
+      typeFilteredStories,
+      trendingStories,
+      popularStories,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -121,11 +186,24 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         titleSpacing: 0,
         title: const Text('Novics', style: AppTextStyles.screenTitle),
-        actions: const [
-          Icon(Icons.search_rounded),
-          SizedBox(width: 16),
-          Icon(Icons.notifications_none_rounded),
-          SizedBox(width: 16),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.storefront_outlined),
+            tooltip: 'Store',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const StoreScreen()),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.notifications_none_rounded),
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+            ),
+          ),
+          const SizedBox(width: 8),
         ],
       ),
       body: ListView(
@@ -173,15 +251,26 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
 
           // Section 1: Trending (Horizontal Row - max 15)
-          _buildSectionHeader('Trending'),
+          _buildSectionHeader(
+            'Trending',
+            onSeeAllTap: () =>
+                _openRanking('Trending', trendingStories, byWeeklyReads: true),
+          ),
           _buildStoryRow(stories: trendingStories),
 
           // Section 2: Popular (Horizontal Row - max 15)
-          _buildSectionHeader('Popular'),
+          _buildSectionHeader(
+            'Popular',
+            onSeeAllTap: () => _openRanking('Popular', popularStories),
+          ),
           _buildStoryRow(stories: popularStories),
 
           // Section 3: Newly Released (Horizontal Row - max 15)
-          _buildSectionHeader('Newly Released'),
+          _buildSectionHeader(
+            'Newly Released',
+            onSeeAllTap: () =>
+                _openList('Newly Released', newlyReleasedStories),
+          ),
           _buildStoryRow(stories: newlyReleasedStories),
 
           // Banner Ad 1
@@ -229,12 +318,46 @@ class _HomeScreenState extends State<HomeScreen> {
                 fixedSize: AdSize.banner,
               ),
             ),
-          // Section 5: You May Also Like 3x5 Grid (max 15)
-          _buildSectionHeader('You May Also Like'),
-          _buildStoryGrid(stories: popularStories),
+
+          // Section 5: You May Also Like (hidden when there is nothing to show)
+          if (youMayAlsoLike.isNotEmpty) ...[
+            _buildSectionHeader('You May Also Like'),
+            _buildStoryGrid(stories: youMayAlsoLike),
+          ],
 
           const SizedBox(height: 24),
         ],
+      ),
+    );
+  }
+
+  void _openList(String title, List<Story> stories) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoryListScreen(
+          title: title,
+          stories: stories,
+          showType: _selectedBookType == 'All',
+        ),
+      ),
+    );
+  }
+
+  void _openRanking(
+    String title,
+    List<Story> stories, {
+    bool byWeeklyReads = false,
+  }) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RankingListScreen(
+          title: title,
+          stories: stories,
+          byWeeklyReads: byWeeklyReads,
+          showType: _selectedBookType == 'All',
+        ),
       ),
     );
   }
@@ -506,7 +629,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 2.25),
             if (_selectedBookType == 'All')
               Text(
-                '$badgeLabel • ${story.genre.first}',
+                '$badgeLabel • ${story.primaryGenre}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 11, color: AppColors.secondaryText),

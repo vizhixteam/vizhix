@@ -12,6 +12,11 @@ class Story {
   final int totalFlames;
   final String? creator; // null until you have real data
   bool isImageChapter(int chapter) => isComic;
+  final bool isOngoing; // true = still releasing (early access)
+  final int freeEpisodes; // episodes free before the paywall
+  final bool adsEnabled; // creator allows watch-an-ad unlocks
+  final String? synopsis; // real description, null until you have one
+  final int likes; // total story likes (base count from the server)
 
   /// Comics are image chapters. Novels are always text.
   /// Placeholder: one chapter per week after the series was created.
@@ -33,10 +38,20 @@ class Story {
     this.totalChapters = 5,
     this.creator,
     this.totalFlames = 0,
+    this.isOngoing = false,
+    this.freeEpisodes = 10,
+    this.adsEnabled = true,
+    this.synopsis,
+    this.likes = 0,
   });
 
   String get primaryGenre => genre.isEmpty ? '' : genre.first;
   String get creatorName => creator ?? (isComic ? 'Jane Doe' : 'John Smith');
+
+  /// The real synopsis if set, otherwise a short placeholder.
+  String get summary =>
+      synopsis ??
+      'Step into the world of $title. Follow unforgettable characters through twists of fate, hidden secrets, and extraordinary adventures.';
 }
 
 final List<Story> dummyNovels = [
@@ -107,6 +122,8 @@ final List<Story> dummyNovels = [
     subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/mobydick.jpeg',
     createdAt: DateTime(2026, 11, 8),
+    totalChapters: 10,
+    isOngoing: true,
     totalReads: 1200,
     weeklyReads: 1100,
     creator: 'J.R.R. Tolkien',
@@ -139,6 +156,7 @@ final List<Story> dummyNovels = [
     subgenre: ['Romance', 'Slice of Life'],
     coverPath: 'assets/images/Novel_covers/1984.jpg',
     createdAt: DateTime(2026, 10, 27),
+    totalChapters: 16,
     totalReads: 1100,
     weeklyReads: 900,
   ),
@@ -214,7 +232,9 @@ final List<Story> dummyComics = [
     subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manga_covers/naruto_v72.jpeg',
     isComic: true,
+    likes: 67,
     createdAt: DateTime(2022, 11, 28),
+    totalChapters: 15, // completed: episodes 11 to 15 are locked
     totalReads: 3000,
     weeklyReads: 1000,
   ),
@@ -226,6 +246,7 @@ final List<Story> dummyComics = [
     coverPath: 'assets/images/Manga_covers/jjk_v1.jpeg',
     isComic: true,
     createdAt: DateTime(2026, 11, 28),
+    likes: 48,
     totalReads: 2000,
     weeklyReads: 900,
   ),
@@ -236,6 +257,9 @@ final List<Story> dummyComics = [
     subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manhwa_covers/look_v16.jpeg',
     isComic: true,
+    totalChapters: 10,
+    isOngoing: true,
+    likes: 28,
     createdAt: DateTime(2026, 11, 1),
     totalReads: 1000,
     weeklyReads: 900,
@@ -247,6 +271,7 @@ final List<Story> dummyComics = [
     subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Manhwa_covers/sl_v7.jpg',
     isComic: true,
+    likes: 39,
     createdAt: DateTime(2026, 10, 28),
     totalReads: 1500,
     weeklyReads: 1000,
@@ -324,7 +349,9 @@ final List<Story> dummyComics = [
     subgenre: ['Virtual Reality', 'Slice of Life'],
     coverPath: 'assets/images/Chithirakathai_cover/shiva.jpg',
     isComic: true,
-    createdAt: DateTime(2025, 10, 22),
+    totalChapters: 10,
+    isOngoing: true,
+    createdAt: DateTime(2026, 11, 12),
     totalReads: 2000,
     weeklyReads: 1500,
   ),

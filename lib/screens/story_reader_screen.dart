@@ -8,7 +8,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
-import 'package:flutter/physics.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../config/ad_ids.dart';
 import '../data/download_queue.dart';
@@ -21,6 +21,10 @@ import '../widgets/flame_sheet.dart';
 import 'story_details_screen.dart';
 import '../utils/count_format.dart';
 import '../data/subscription_repository.dart';
+import '../widgets/unlock_sheet.dart';
+import '../data/unlock_repository.dart';
+import '../data/local_revenue_service.dart';
+import '../utils/snack.dart';
 
 const String _sampleNovelText =
     'The wind carried the scent of rain across the quiet valley as the gates of the ancient archive finally swung open. For generations, storytellers had whispered of worlds bound between ink and imagination, waiting for someone bold enough to turn the first page.\n\n'
@@ -48,7 +52,7 @@ enum _ReaderMenu { subscribe, share, download, saveImage }
 class ReaderComment {
   final String id;
   final String user;
-  final String time;
+  final DateTime postedAt;
   final String text;
   final int? percent; // reading position when posted, null if untagged
   final String? replyTo; // name of the person this replies to
@@ -63,7 +67,7 @@ class ReaderComment {
   ReaderComment({
     required this.id,
     required this.user,
-    required this.time,
+    required this.postedAt,
     required this.text,
     this.percent,
     this.replyTo,
@@ -104,6 +108,9 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   static const int _maxCommentLength = 300;
   int get _totalChapters => widget.story.totalChapters;
 
+  /// Story likes shown in the bottom bar: base count plus your own like.
+  int get _storyLikes => widget.story.likes + (_isLiked ? 1 : 0);
+
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _completionKey = GlobalKey();
   final GlobalKey _captureKey = GlobalKey();
@@ -130,6 +137,18 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   static const double _dragSensitivity =
       1.4; // higher = moves further per swipe
   StateSetter? _sheetRefresh; // refreshes the comments sheet after a delete
+
+  /// Comments ranked by score: likes, plus 2 points per reply.
+  /// Ties go to the newer comment. Used by the chapter end and the sheet.
+  List<ReaderComment> get _topComments {
+    int score(ReaderComment c) => c.likes + c.replies.length * 2;
+
+    return [..._sampleComments]..sort((a, b) {
+      final byScore = score(b).compareTo(score(a));
+      return byScore != 0 ? byScore : b.postedAt.compareTo(a.postedAt);
+    });
+  }
+
   bool get _isLastChapter => widget.chapterNumber >= _totalChapters;
 
   double? _topInset;
@@ -293,7 +312,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     ReaderComment(
       id: 'c1',
       user: 'Arjun.K',
-      time: '2h ago',
+      postedAt: DateTime.now().subtract(const Duration(hours: 2)),
       text: 'That ending twist gave me chills!',
       percent: 35,
       likes: 4,
@@ -301,7 +320,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
         ReaderComment(
           id: 'c1r1',
           user: 'Mira',
-          time: '1h ago',
+          postedAt: DateTime.now().subtract(const Duration(hours: 1)),
           text: 'Same, I did not see it coming.',
           replyTo: 'Arjun.K',
           likes: 1,
@@ -336,7 +355,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadPrefs(); // <-- new line
+    _loadPrefs();
     WakelockPlus.enable();
     _scrollController.addListener(_updateProgress);
     _zoomController.addListener(_onZoomChanged);
@@ -361,13 +380,14 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     _scrollController.removeListener(_updateProgress);
     _scrollController.dispose();
     _commentController.dispose();
-    _flingController.dispose();
     _zoomController.dispose();
-    super.dispose();
+    _flingController.dispose();
+    revenueService.flushImpressions();
     SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.manual,
       overlays: SystemUiOverlay.values,
     );
+    super.dispose();
   }
 
   @override
@@ -375,6 +395,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       _saveResumePoint();
+      revenueService.flushImpressions();
     }
   }
 
@@ -477,6 +498,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       curve: Curves.easeOutCubic,
     );
   }
+
   // ---------- Navigation ----------
 
   void _toggleOverlay() {
@@ -495,14 +517,23 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     }
   }
 
-  void _goToChapter(int targetChapter) {
+  Future<void> _goToChapter(int targetChapter) async {
     if (targetChapter < 1 || _isNavigatingNext) return;
     if (targetChapter > _totalChapters) {
       _snack('You are up to date. More $_unit s coming soon.');
       return;
     }
-    _isNavigatingNext = true;
 
+    if (unlockRepository.isLocked(widget.story, targetChapter)) {
+      final unlocked = await showUnlockSheet(
+        context,
+        widget.story,
+        targetChapter,
+      );
+      if (!unlocked || !mounted) return;
+    }
+
+    _isNavigatingNext = true;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -595,7 +626,12 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   Future<void> _saveImage() async {
     _zoomController.value = Matrix4.identity();
     // Make sure the logo is decoded before the page is captured
-    await precacheImage(const AssetImage(_watermarkAsset), context);
+    try {
+      await precacheImage(const AssetImage(_watermarkAsset), context);
+    } catch (_) {
+      _snack('Could not prepare the image');
+      return;
+    }
 
     setState(() => _capturing = true);
     await WidgetsBinding.instance.endOfFrame;
@@ -631,9 +667,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-    );
+    showAppSnack(context, message);
   }
 
   // ---------- Reading style sheet (novels) ----------
@@ -940,21 +974,27 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                     children: [
                       Row(
                         children: [
-                          IconButton(
-                            icon: Icon(
-                              _isLiked ? Icons.favorite : Icons.favorite_border,
-                              color: _isLiked ? Colors.redAccent : Colors.white,
-                            ),
-                            onPressed: () =>
-                                setState(() => _isLiked = !_isLiked),
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              color: Colors.white,
-                            ),
-                            tooltip: 'Comments',
-                            onPressed: () => _showComments(accentColor),
+                          Row(
+                            children: [
+                              _ActionCount(
+                                icon: _isLiked
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                color: _isLiked
+                                    ? Colors.redAccent
+                                    : Colors.white,
+                                count: _storyLikes,
+                                onTap: () =>
+                                    setState(() => _isLiked = !_isLiked),
+                              ),
+                              const SizedBox(width: 8),
+                              _ActionCount(
+                                icon: Icons.chat_bubble_outline_rounded,
+                                color: Colors.white,
+                                count: _totalComments,
+                                onTap: () => _showComments(accentColor),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -1237,6 +1277,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
             child: NovicsBannerAd(
               adUnitId: AdIds.readerBanner,
               fixedSize: AdSize.mediumRectangle,
+              onImpression: () => revenueService.recordBannerImpression(
+                story: widget.story,
+                episode: widget.chapterNumber,
+              ),
             ),
           ),
 
@@ -1285,20 +1329,22 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
           ),
           const SizedBox(height: 12),
 
-          ..._sampleComments.map(
-            (c) => _commentThread(
-              c,
-              ink: _ink,
-              muted: _muted,
-              onLike: (x) => _toggleLike(x),
-              onReply: (p, t) =>
-                  _showComments(accentColor, parent: p, target: t),
-              onPercentTap: _jumpToPercent,
-              onReport: _reportComment,
-              onToggleReplies: () =>
-                  setState(() => c.repliesOpen = !c.repliesOpen),
-            ),
-          ),
+          ..._topComments
+              .take(5)
+              .map(
+                (c) => _commentThread(
+                  c,
+                  ink: _ink,
+                  muted: _muted,
+                  onLike: (x) => _toggleLike(x),
+                  onReply: (p, t) =>
+                      _showComments(accentColor, parent: p, target: t),
+                  onPercentTap: _jumpToPercent,
+                  onReport: _reportComment,
+                  onToggleReplies: () =>
+                      setState(() => c.repliesOpen = !c.repliesOpen),
+                ),
+              ),
           const SizedBox(height: 20),
         ],
       ),
@@ -1351,10 +1397,12 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                       width: 108,
                       height: 158,
                       color: AppColors.surface,
-                      child: Image.asset(
-                        s.coverPath,
-                        fit: BoxFit.cover,
+                      child: AppImage(
+                        path: s.coverPath,
+                        width: 108,
+                        height: 158,
                         cacheWidth: 360,
+                        compact: true,
                       ),
                     ),
                   ),
@@ -1423,11 +1471,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  child: Image.asset(
-                    'assets/icons/flame.png',
-                    width: 30,
-                    height: 30,
-                    cacheWidth: 96,
+                  child: SvgPicture.asset(
+                    'assets/icons/flame.svg',
+                    width: 26,
+                    height: 26,
                   ),
                 ),
               ),
@@ -1439,11 +1486,14 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   }
 
   Widget _buildNextChapterCard() {
+    final nextChapter = widget.chapterNumber + 1;
+    final nextLocked = unlockRepository.isLocked(widget.story, nextChapter);
+
     return Material(
       color: _ink.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: () => _goToChapter(widget.chapterNumber + 1),
+        onTap: () => _goToChapter(nextChapter),
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.all(12),
@@ -1477,7 +1527,9 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$_unit ${widget.chapterNumber + 1}',
+                      nextLocked
+                          ? '$_unit $nextChapter · Locked'
+                          : '$_unit $nextChapter',
                       style: TextStyle(fontSize: 13, color: _muted),
                     ),
                   ],
@@ -1503,7 +1555,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     bool isReply = false,
     required VoidCallback onLike,
     required VoidCallback onReply,
-    required VoidCallback onReport, // <-- new line
+    required VoidCallback onReport,
     VoidCallback? onPercentTap,
   }) {
     final accent = widget.story.isComic ? AppColors.comics : AppColors.novels;
@@ -1540,7 +1592,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                   children: [
                     Expanded(
                       child: Text(
-                        '${c.user} • ${c.time}',
+                        '${c.user} • ${timeAgo(c.postedAt)}',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -1905,7 +1957,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
               final newComment = ReaderComment(
                 id: DateTime.now().microsecondsSinceEpoch.toString(),
                 user: 'You',
-                time: 'Now',
+                postedAt: DateTime.now(),
                 text: text,
                 percent: percent,
                 replyTo: targetComment?.user,
@@ -1977,32 +2029,31 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                         Expanded(
                           child: ListView(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
-                            children: _sampleComments
-                                .map(
-                                  (c) => _commentThread(
-                                    c,
-                                    ink: Colors.white,
-                                    muted: AppColors.secondaryText,
-                                    onLike: (x) =>
-                                        _toggleLike(x, setSheetState),
-                                    onReply: (p, t) => setSheetState(() {
-                                      replyParent = p;
-                                      replyTarget = t;
-                                    }),
-                                    onPercentTap: (percent) {
-                                      Navigator.pop(sheetContext);
-                                      _jumpToPercent(percent);
-                                    },
-                                    onReport: _reportComment,
-                                    onToggleReplies: () {
-                                      setState(
-                                        () => c.repliesOpen = !c.repliesOpen,
-                                      );
-                                      setSheetState(() {});
-                                    },
-                                  ),
-                                )
-                                .toList(),
+                            children: [
+                              ..._topComments.map(
+                                (c) => _commentThread(
+                                  c,
+                                  ink: Colors.white,
+                                  muted: AppColors.secondaryText,
+                                  onLike: (x) => _toggleLike(x, setSheetState),
+                                  onReply: (p, t) => setSheetState(() {
+                                    replyParent = p;
+                                    replyTarget = t;
+                                  }),
+                                  onPercentTap: (percent) {
+                                    Navigator.pop(sheetContext);
+                                    _jumpToPercent(percent);
+                                  },
+                                  onReport: _reportComment,
+                                  onToggleReplies: () {
+                                    setState(
+                                      () => c.repliesOpen = !c.repliesOpen,
+                                    );
+                                    setSheetState(() {});
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
                         ),
 
@@ -2204,4 +2255,57 @@ class _MenuRow extends StatelessWidget {
       children: [Icon(icon, size: 20), const SizedBox(width: 12), Text(label)],
     );
   }
+}
+
+/// Icon with its count right beside it. Hides the count when it is 0.
+class _ActionCount extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final int count;
+  final VoidCallback onTap;
+
+  const _ActionCount({
+    required this.icon,
+    required this.color,
+    required this.count,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 22, color: color),
+            if (count > 0) ...[
+              const SizedBox(width: 4),
+              Text(
+                formatCount(count),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Just now", "5m ago", "2h ago", "3d ago", or a date after a week.
+String timeAgo(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return 'Just now';
+  if (d.inHours < 1) return '${d.inMinutes}m ago';
+  if (d.inDays < 1) return '${d.inHours}h ago';
+  if (d.inDays < 7) return '${d.inDays}d ago';
+  return '${t.day}/${t.month}/${t.year}';
 }

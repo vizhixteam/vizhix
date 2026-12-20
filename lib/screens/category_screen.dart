@@ -5,6 +5,7 @@ import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_image.dart';
+import '../widgets/story_list_tile.dart';
 
 class AllCategoryScreen extends StatefulWidget {
   final String initialCategory;
@@ -114,84 +115,25 @@ class _AllCategoryScreenState extends State<AllCategoryScreen> {
                       style: TextStyle(color: AppColors.secondaryText),
                     ),
                   )
-                : GridView.builder(
-                    padding: const EdgeInsets.all(16),
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     itemCount: filteredTopics.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 108,
-                          mainAxisSpacing: 10.4,
-                          crossAxisSpacing: 12,
-                          mainAxisExtent: 215,
-                        ),
+                    separatorBuilder: (_, __) => Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
                     itemBuilder: (context, index) {
                       final topic = filteredTopics[index];
-                      return GestureDetector(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => StoryDetailsScreen(story: topic),
-                            ),
-                          );
-                        },
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Stack(
-                                children: [
-                                  Container(
-                                    width: double.infinity,
-                                    height: 158,
-                                    color: AppColors.surface,
-                                    child: AppImage(
-                                      path: topic.coverPath,
-                                      width: double.infinity,
-                                      height: 158,
-                                      cacheWidth: 360,
-                                      compact: true,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            const SizedBox(height: 6),
-                            Text(
-                              topic.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.bodyText.copyWith(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primaryText,
-                                height: 1.2,
-                              ),
-                            ),
-                            const SizedBox(height: 2.25),
-                            if (_selectedBookType == 'All')
-                              Text(
-                                '${topic.isComic ? 'Comic' : 'Novel'} • ${topic.genre.first}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.secondaryText,
-                                ),
-                              )
-                            else
-                              Text(
-                                topic.genre.join(' / '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.secondaryText,
-                                ),
-                              ),
-                          ],
+                      return StoryListTile(
+                        story: topic,
+                        showType: _selectedBookType == 'All',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoryDetailsScreen(story: topic),
+                          ),
                         ),
                       );
                     },

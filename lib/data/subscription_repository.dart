@@ -4,6 +4,8 @@ class SubscriptionRepository extends ChangeNotifier {
   // Story ids the user subscribed to. Later: loaded from the server per user.
   final Set<String> _subscribed = {};
 
+  Iterable<String> get subscribedIds => _subscribed;
+
   bool isSubscribed(String storyId) => _subscribed.contains(storyId);
 
   /// Returns true if now subscribed, false if now unsubscribed.

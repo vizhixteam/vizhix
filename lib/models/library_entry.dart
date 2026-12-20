@@ -4,7 +4,9 @@ enum LibraryFilter {
   reading('Reading'),
   bookmarks('Bookmarks'),
   downloads('Downloads'),
-  completed('Completed');
+  completed('Completed'),
+  subscribed('Subscribed'),
+  unlocked('Unlocked');
 
   final String label;
   const LibraryFilter(this.label);
@@ -53,6 +55,9 @@ class LibraryEntry {
       LibraryFilter.bookmarks => isBookmarked,
       LibraryFilter.downloads => isDownloaded,
       LibraryFilter.completed => isCompleted,
+      LibraryFilter.subscribed =>
+        false, // built from subscriptions in the screen
+      LibraryFilter.unlocked => false, // built from unlocks in the screen
     };
   }
 }

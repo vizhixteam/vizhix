@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../data/download_queue.dart';
 import '../data/library_repository.dart';
+import '../data/subscription_repository.dart';
+import '../data/unlock_repository.dart';
 import '../models/library_entry.dart';
+import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_image.dart';
@@ -28,6 +31,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
   LibraryFilter _filter = LibraryFilter.reading;
   _SortMode _sortMode = _SortMode.recent;
 
+  // Search within the current pill
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  String _query = '';
+
   // Delete mode (stores series ids, which survive reloads)
   bool _selecting = false;
   final Set<String> _selected = {};
@@ -36,11 +44,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     libraryRepository.addListener(_onLibraryChanged);
+    subscriptionRepository.addListener(_onLibraryChanged);
+    unlockRepository.addListener(_onLibraryChanged);
+    _searchFocus.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     libraryRepository.removeListener(_onLibraryChanged);
+    subscriptionRepository.removeListener(_onLibraryChanged);
+    unlockRepository.removeListener(_onLibraryChanged);
+    _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -50,10 +67,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _sortFor(
-      _filter,
-      libraryRepository.entries.where((e) => e.matches(_filter)).toList(),
-    );
+    final source = switch (_filter) {
+      LibraryFilter.subscribed => _entriesFor(
+        subscriptionRepository.subscribedIds,
+      ),
+      LibraryFilter.unlocked => _entriesFor(unlockRepository.unlockedStoryIds),
+      _ => libraryRepository.entries.where((e) => e.matches(_filter)).toList(),
+    };
+
+    final filtered = _query.isEmpty
+        ? source
+        : source
+              .where(
+                (e) =>
+                    e.story.title.toLowerCase().contains(_query.toLowerCase()),
+              )
+              .toList();
+    final visible = _sortFor(_filter, filtered);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -90,41 +120,110 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ],
       ),
-      body: ListView.separated(
-        padding: const EdgeInsets.only(bottom: 24),
-        itemCount: visible.isEmpty ? 2 : visible.length + 1,
-        separatorBuilder: (context, index) => index == 0
-            ? const SizedBox(height: 8)
-            : Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Divider(
-                  height: 1,
-                  color: Colors.white.withValues(alpha: 0.06),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _refresh,
+        child: ListView.separated(
+          // Always scrollable, so pull to refresh works on short lists too
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 24),
+          itemCount: visible.isEmpty ? 2 : visible.length + 1,
+          separatorBuilder: (context, index) => index == 0
+              ? const SizedBox(height: 8)
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
                 ),
-              ),
-        itemBuilder: (context, index) {
-          // First item: filter pills, so they scroll with the list
-          if (index == 0) return _buildFilterRow();
+          itemBuilder: (context, index) {
+            // First item: filter pills and search, so they scroll with the list
+            if (index == 0) {
+              return Column(children: [_buildFilterRow(), _buildSearchField()]);
+            }
 
-          if (visible.isEmpty) return _buildEmptyState();
+            if (visible.isEmpty) return _buildEmptyState();
 
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _buildEntryCard(visible[index - 1]),
-          );
-        },
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _buildEntryCard(visible[index - 1]),
+            );
+          },
+        ),
       ),
     );
   }
 
-  // ---------- Filter, sort ----------
+  // ---------- Filter, sort, search ----------
 
   void _setFilter(LibraryFilter filter) {
     setState(() {
       _filter = filter;
       _selected.clear();
       _selecting = false;
+      _query = '';
+      _searchController.clear();
     });
+  }
+
+  Widget _buildSearchField() {
+    final focused = _searchFocus.hasFocus;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.only(left: 12, right: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: focused ? 0.5 : 0.15),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.search_rounded,
+              size: 18,
+              color: focused ? AppColors.primaryText : AppColors.mutedText,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _searchController,
+                focusNode: _searchFocus,
+                onChanged: (v) => setState(() => _query = v.trim()),
+                style: TextStyle(fontSize: 13, color: AppColors.primaryText),
+                decoration: InputDecoration(
+                  hintText: 'Search ${_filter.label}',
+                  hintStyle: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.mutedText,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ),
+            if (_query.isNotEmpty)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: AppColors.secondaryText,
+                ),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() => _query = '');
+                },
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   List<LibraryEntry> _sortFor(LibraryFilter filter, List<LibraryEntry> items) {
@@ -149,6 +248,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       LibraryFilter.bookmarks => entry.bookmarkedAt,
       LibraryFilter.downloads => entry.downloadedAt,
       LibraryFilter.completed => entry.completedAt,
+      LibraryFilter.subscribed => null,
+      LibraryFilter.unlocked => null,
     };
     return date ?? DateTime(2000);
   }
@@ -177,6 +278,43 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
     );
   }
+
+  // ---------- Data lookups ----------
+
+  /// Builds Library rows for stories that have no reading record yet.
+  List<LibraryEntry> _entriesFor(Iterable<String> storyIds) {
+    final result = <LibraryEntry>[];
+    for (final id in storyIds) {
+      final story = _findStory(id);
+      if (story == null) continue;
+      result.add(
+        libraryRepository.entryFor(id) ??
+            LibraryEntry(
+              story: story,
+              currentChapter: 0,
+              finishedChapters: 0,
+              totalChapters: story.totalChapters,
+              isBookmarked: false,
+            ),
+      );
+    }
+    return result;
+  }
+
+  Story? _findStory(String id) {
+    for (final s in [...dummyNovels, ...dummyComics]) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  Future<void> _refresh() async {
+    // Later: reload the Library from the server here.
+    await Future.delayed(const Duration(milliseconds: 600));
+    if (mounted) setState(() {});
+  }
+
+  // ---------- Downloads sheet ----------
 
   void _openDownloadingSheet() {
     showModalBottomSheet<void>(
@@ -359,6 +497,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       LibraryFilter.bookmarks => 'bookmarks',
       LibraryFilter.downloads => 'downloaded chapters',
       LibraryFilter.completed => 'completed status',
+      LibraryFilter.subscribed => 'subscriptions',
+      LibraryFilter.unlocked => 'unlocked episodes',
     };
 
     final confirmed = await showDialog<bool>(
@@ -387,19 +527,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    await libraryRepository.removeFromSection(section, {..._selected});
+    switch (section) {
+      case LibraryFilter.unlocked:
+        for (final id in _selected) {
+          unlockRepository.clearStory(id);
+        }
+      case LibraryFilter.subscribed:
+        for (final id in _selected) {
+          if (subscriptionRepository.isSubscribed(id)) {
+            subscriptionRepository.toggle(id);
+          }
+        }
+      default:
+        await libraryRepository.removeFromSection(section, {..._selected});
+    }
 
     if (!mounted) return;
     setState(() {
       _selected.clear();
       _selecting = false;
     });
-  }
-
-  // ---------- Bookmarks ----------
-
-  void _toggleBookmark(LibraryEntry entry) {
-    libraryRepository.toggleBookmark(entry);
   }
 
   // ---------- Filter pills ----------
@@ -547,6 +694,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ],
 
+                  // Unlocked: how many episodes the reader has unlocked
+                  if (filter == LibraryFilter.unlocked) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.lock_open_rounded,
+                          size: 16,
+                          color: AppColors.success,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${unlockRepository.unlockedEpisodes(story.id).length} unlocked',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+
                   // Downloads: downloaded symbol and saved count only
                   if (filter == LibraryFilter.downloads) ...[
                     const SizedBox(height: 10),
@@ -627,7 +796,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   color: AppColors.pureWhite,
                 ),
                 tooltip: entry.isBookmarked ? 'Remove bookmark' : 'Bookmark',
-                onPressed: () => _toggleBookmark(entry),
+                onPressed: () => libraryRepository.toggleBookmark(entry),
               ),
             ],
           ],
@@ -689,6 +858,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         child: Text(
           _selecting
               ? 'Nothing to select here'
+              : _query.isNotEmpty
+              ? 'No matches for "$_query"'
               : 'Nothing in ${_filter.label} yet',
           style: TextStyle(color: AppColors.secondaryText),
         ),
