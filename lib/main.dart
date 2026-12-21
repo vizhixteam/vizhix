@@ -5,6 +5,9 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'data/library_repository.dart';
 import 'screens/main_screen.dart';
 import 'theme/app_theme.dart';
+import 'data/streak_repository.dart';
+import 'data/language_repository.dart';
+import 'data/story_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,9 +19,12 @@ Future<void> main() async {
 
   await MobileAds.instance.initialize();
   await libraryRepository.load();
+  await streakRepository.load();
+  await languageRepository.load(storyRepository.all());
 
   runApp(const MyApp()); // use your app's root widget name
 }
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 

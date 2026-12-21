@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../data/download_queue.dart';
+import '../data/language_progress_repository.dart';
 import '../data/library_repository.dart';
+import '../data/story_repository.dart';
 import '../data/subscription_repository.dart';
 import '../data/unlock_repository.dart';
 import '../models/library_entry.dart';
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/count_format.dart';
 import '../widgets/app_image.dart';
 import 'story_details_screen.dart';
 import 'story_reader_screen.dart';
@@ -46,6 +49,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     libraryRepository.addListener(_onLibraryChanged);
     subscriptionRepository.addListener(_onLibraryChanged);
     unlockRepository.addListener(_onLibraryChanged);
+    languageProgressRepository.addListener(_onLibraryChanged);
     _searchFocus.addListener(() {
       if (mounted) setState(() {});
     });
@@ -56,6 +60,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     libraryRepository.removeListener(_onLibraryChanged);
     subscriptionRepository.removeListener(_onLibraryChanged);
     unlockRepository.removeListener(_onLibraryChanged);
+    languageProgressRepository.removeListener(_onLibraryChanged);
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -72,6 +77,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         subscriptionRepository.subscribedIds,
       ),
       LibraryFilter.unlocked => _entriesFor(unlockRepository.unlockedStoryIds),
+      LibraryFilter.reading => _readingEntries(),
+      LibraryFilter.completed => _completedEntries(),
       _ => libraryRepository.entries.where((e) => e.matches(_filter)).toList(),
     };
 
@@ -244,10 +251,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   DateTime _sortDate(LibraryEntry entry, LibraryFilter filter) {
     final date = switch (filter) {
-      LibraryFilter.reading => entry.lastReadAt,
+      LibraryFilter.reading => languageProgressRepository.lastReadAt(
+        entry.story.id,
+      ),
       LibraryFilter.bookmarks => entry.bookmarkedAt,
       LibraryFilter.downloads => entry.downloadedAt,
-      LibraryFilter.completed => entry.completedAt,
+      LibraryFilter.completed => languageProgressRepository.lastReadAt(
+        entry.story.id,
+      ),
       LibraryFilter.subscribed => null,
       LibraryFilter.unlocked => null,
     };
@@ -301,17 +312,84 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return result;
   }
 
-  Story? _findStory(String id) {
-    for (final s in [...dummyNovels, ...dummyComics]) {
-      if (s.id == id) return s;
-    }
-    return null;
+  Story? _findStory(String id) => storyRepository.byId(id);
+
+  List<LibraryEntry> _entriesForStories(Iterable<Story> stories) => [
+    for (final story in stories)
+      libraryRepository.entryFor(story.id) ??
+          LibraryEntry(
+            story: story,
+            currentChapter: 0,
+            finishedChapters: 0,
+            totalChapters: story.totalChapters,
+            isBookmarked: false,
+          ),
+  ];
+
+  List<LibraryEntry> _readingEntries() => _entriesForStories(
+    storyRepository.all().where(languageProgressRepository.isReading),
+  );
+
+  List<LibraryEntry> _completedEntries() => _entriesForStories(
+    storyRepository.all().where(languageProgressRepository.isCompleted),
+  );
+
+  /// Reading row: the unfinished language and where the reader stopped.
+  String _readingLine(Story story) {
+    final lang = languageProgressRepository.unfinishedLanguage(story);
+    if (lang == null) return '';
+    final unit = story.isComic ? 'Episode' : 'Chapter';
+    final p = languageProgressRepository.progressFor(story.id, lang);
+    final last = p?.lastChapter ?? 0;
+    return 'Continue · $lang · $unit $last / ${story.chaptersFor(lang)}';
   }
 
-  Future<void> _refresh() async {
-    // Later: reload the Library from the server here.
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (mounted) setState(() {});
+  /// Reading row progress: finished chapters in the unfinished language.
+  double _readingProgress(Story story) {
+    final lang = languageProgressRepository.unfinishedLanguage(story);
+    if (lang == null) return 0;
+    final total = story.chaptersFor(lang);
+    final done =
+        languageProgressRepository
+            .progressFor(story.id, lang)
+            ?.finishedChapters ??
+        0;
+    return total == 0 ? 0 : (done / total).clamp(0.0, 1.0);
+  }
+
+  /// Completed row: the languages the reader finished.
+  String _completedLine(Story story) {
+    final langs = languageProgressRepository.startedLanguages(story.id);
+    return 'Completed in ${langs.join(', ')}';
+  }
+
+  /// Play button: the unfinished language, from the last chapter opened.
+  void _openReader(LibraryEntry entry) {
+    final story = entry.story;
+    final lang =
+        languageProgressRepository.unfinishedLanguage(story) ??
+        story.defaultLanguage;
+    final last =
+        languageProgressRepository.progressFor(story.id, lang)?.lastChapter ??
+        0;
+    final chapter = last == 0 ? 1 : last;
+    final percent = languageProgressRepository.percentFor(
+      story.id,
+      lang,
+      chapter,
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoryReaderScreen(
+          story: story,
+          chapterNumber: chapter,
+          isImageChapter: story.isImageChapter(chapter),
+          startPercent: percent,
+          language: lang,
+        ),
+      ),
+    );
   }
 
   // ---------- Downloads sheet ----------
@@ -381,6 +459,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _refresh() async {
+    // Later: reload the Library from the server here.
+    await Future.delayed(const Duration(milliseconds: 600));
+    if (mounted) setState(() {});
   }
 
   Widget _downloadRow(DownloadTask task) {
@@ -674,7 +758,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   if (filter == LibraryFilter.reading) ...[
                     const SizedBox(height: 10),
                     Text(
-                      _startText(entry),
+                      _readingLine(story),
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -684,7 +768,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: LinearProgressIndicator(
-                        value: entry.progress,
+                        value: _readingProgress(story),
                         minHeight: 3,
                         backgroundColor: Colors.white12,
                         valueColor: AlwaysStoppedAnimation<Color>(
@@ -706,7 +790,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '${unlockRepository.unlockedEpisodes(story.id).length} unlocked',
+                          '${formatCount(unlockRepository.unlockedEpisodes(story.id).length)} unlocked',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.secondaryText,
@@ -738,7 +822,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ],
 
-                  // Completed: completed label only
+                  // Completed: the languages the reader finished
                   if (filter == LibraryFilter.completed) ...[
                     const SizedBox(height: 10),
                     Row(
@@ -749,9 +833,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           color: AppColors.primary,
                         ),
                         const SizedBox(width: 6),
-                        const Text(
-                          'Completed',
-                          style: TextStyle(
+                        Text(
+                          _completedLine(story),
+                          style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -822,34 +906,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  void _openReader(LibraryEntry entry) {
-    final chapter = (entry.currentChapter == 0 || entry.isCompleted)
-        ? 1
-        : entry.currentChapter;
-    final percent = chapter == entry.currentChapter ? entry.resumePercent : 0.0;
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => StoryReaderScreen(
-          story: entry.story,
-          chapterNumber: chapter,
-          isImageChapter: entry.story.isImageChapter(chapter),
-          startPercent: percent,
-        ),
-      ),
-    );
-  }
-
   // ---------- Helpers ----------
-
-  String _startText(LibraryEntry entry) {
-    final unit = entry.story.isComic ? 'Episode' : 'Chapter';
-
-    if (entry.isCompleted) return 'Completed';
-    if (entry.currentChapter == 0) return 'Start · $unit 1';
-    return 'Continue · $unit ${entry.currentChapter} / ${entry.totalChapters}';
-  }
 
   Widget _buildEmptyState() {
     return Padding(

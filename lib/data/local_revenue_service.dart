@@ -10,18 +10,20 @@ class LocalRevenueService implements RevenueService {
   @override
   Future<bool> unlockWithCoins({
     required Story story,
+    required String language,
     required int episode,
-  }) async => unlockRepository.unlockWithCoins(story, episode);
+  }) async => unlockRepository.unlockWithCoins(story, language, episode);
 
   @override
   Future<bool> unlockWithAd({
     required Story story,
+    required String language,
     required int episode,
-  }) async => unlockRepository.unlockWithAd(story, episode);
+  }) async => unlockRepository.unlockWithAd(story, language, episode);
 
   @override
-  Future<bool> sendFlame({required Story story, required int flames}) async =>
-      walletRepository.sendFlames(story.id, flames);
+  Future<bool> sendGift({required Story story, required int gifts}) async =>
+      walletRepository.sendGifts(story.id, gifts);
 
   @override
   void recordBannerImpression({required Story story, required int episode}) =>

@@ -6,12 +6,14 @@ import '../data/wallet_repository.dart';
 import '../models/story_model.dart';
 import '../screens/store_screen.dart';
 import '../theme/app_colors.dart';
+import '../utils/count_format.dart';
 import '../utils/snack.dart';
 
 /// Returns true if the episode is unlocked after the sheet closes.
 Future<bool> showUnlockSheet(
   BuildContext context,
   Story story,
+  String language,
   int episode,
 ) async {
   final navigator = Navigator.of(context); // used for "Get more coins"
@@ -24,10 +26,14 @@ Future<bool> showUnlockSheet(
       listenable: Listenable.merge([walletRepository, unlockRepository]),
       builder: (context, _) {
         final price = unlockRepository.coinPrice(story);
-        final adState = unlockRepository.adIconState(story, episode);
+        final adState = unlockRepository.adIconState(story, language, episode);
         final adsLeft = unlockRepository.adsLeftToday(story);
-        final freeIn = unlockRepository.freeInLabel(story, episode);
-        final inOrder = unlockRepository.isPrevEpisodeOpen(story, episode);
+        final freeIn = unlockRepository.freeInLabel(story, language, episode);
+        final inOrder = unlockRepository.isPrevEpisodeOpen(
+          story,
+          language,
+          episode,
+        );
 
         return SafeArea(
           child: Padding(
@@ -37,7 +43,7 @@ Future<bool> showUnlockSheet(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Unlock $unit $episode',
+                  'Unlock $unit $episode · $language',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 18,
@@ -46,23 +52,11 @@ Future<bool> showUnlockSheet(
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Your coins: ${walletRepository.coins}',
+                  'Your coins: ${formatCount(walletRepository.coins)}',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.secondaryText),
                 ),
                 const SizedBox(height: 16),
-
-                if (story.isOngoing && adsLeft != null) ...[
-                  Text(
-                    'Ads: $adsLeft of $maxOngoingAdsPerDay left today for this series',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.secondaryText,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
 
                 if (freeIn != null) ...[
                   Text(
@@ -73,7 +67,7 @@ Future<bool> showUnlockSheet(
                   const SizedBox(height: 8),
                 ],
 
-                // Watch an ad: only for the active episode in the ad window
+                // Watch an ad: only the active episode in the ad window
                 if (adState == AdState.active) ...[
                   ElevatedButton.icon(
                     onPressed: () async {
@@ -81,13 +75,17 @@ Future<bool> showUnlockSheet(
                       if (!watched) return;
                       final ok = await revenueService.unlockWithAd(
                         story: story,
+                        language: language,
                         episode: episode,
                       );
                       if (!sheetContext.mounted) return;
                       if (ok) {
                         Navigator.pop(sheetContext, true);
                       } else {
-                        showAppSnack(context, 'Ad limit reached for today');
+                        showAppSnack(
+                          context,
+                          'This episode cannot be unlocked with an ad right now',
+                        );
                       }
                     },
                     icon: const Icon(Icons.play_circle_outline_rounded),
@@ -98,9 +96,7 @@ Future<bool> showUnlockSheet(
                     ),
                   ),
                   const SizedBox(height: 10),
-                ]
-                // In the ad window but not active yet: explain why
-                else if (adState == AdState.inactive && !inOrder) ...[
+                ] else if (adState == AdState.inactive && !inOrder) ...[
                   Text(
                     'Unlock $unit ${episode - 1} first to use ads',
                     textAlign: TextAlign.center,
@@ -116,11 +112,12 @@ Future<bool> showUnlockSheet(
                   const SizedBox(height: 10),
                 ],
 
-                // Unlock with coins (no order or ad limit applies)
+                // Coins: any order, no ad limit
                 ElevatedButton(
                   onPressed: () async {
                     final ok = await revenueService.unlockWithCoins(
                       story: story,
+                      language: language,
                       episode: episode,
                     );
                     if (!sheetContext.mounted) return;

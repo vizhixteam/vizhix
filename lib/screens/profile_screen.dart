@@ -1,107 +1,248 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
-import '../models/story_model.dart';
+import '../data/subscription_repository.dart';
+import '../data/unlock_repository.dart';
+import '../data/wallet_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/count_format.dart';
+import '../utils/snack.dart';
+import 'notifications_screen.dart';
+import 'store_screen.dart';
+import '../data/streak_repository.dart';
 
-class ProfileScreen extends StatefulWidget {
+const String _appVersion = '1.0.0';
+const String _creatorStudioUrl = 'https://novicscreatorstudio.com';
+
+class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
-  @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
-}
+  void _open(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  static const _libraryTabs = ['Series', 'Bookmarks', 'Subscribed'];
-  String _selectedLibraryTab = 'Series';
-
-  // Sample profile data. Replace with your user model later.
-  static const _username = 'Arjun.K';
-  static const _bio = 'Writer of slow-burn fantasy and quiet comics. Always reading the next chapter.';
-  static const _links = {
-    'Website': 'https://example.com',
-    'Instagram': '@arjun.k',
-  };
+  /// Features that need the backend show this until accounts exist.
+  void _comingSoon(BuildContext context, String feature) {
+    showAppSnack(context, '$feature is coming with accounts');
+  }
 
   @override
   Widget build(BuildContext context) {
-    final items = _itemsFor(_selectedLibraryTab);
-
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.add_rounded),
-          tooltip: 'Post a novel or comic',
-          onPressed: _openPostSheet,
-        ),
         title: const Text('Profile', style: AppTextStyles.screenTitle),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.menu_rounded),
-            tooltip: 'Menu',
-            onPressed: _openMenu,
-          ),
-        ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
-        children: [
-          _buildHeader(),
-          _buildLinks(),
-          const SizedBox(height: 24),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([
+          walletRepository,
+          subscriptionRepository,
+          unlockRepository,
+          streakRepository,
+        ]),
+        builder: (context, _) {
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _guestCard(context),
+              const SizedBox(height: 16),
+              _streakCard(),
+              const SizedBox(height: 16),
+              _statsRow(),
+              const SizedBox(height: 24),
 
-          // Library heading
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Library',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              _sectionTitle('My account'),
+              _menuGroup([
+                _MenuItem(
+                  icon: Icons.storefront_outlined,
+                  label: 'Store',
+                  onTap: () => _open(context, const StoreScreen()),
+                ),
+                _MenuItem(
+                  icon: Icons.receipt_long_outlined,
+                  label: 'Purchase history',
+                  onTap: () => _comingSoon(context, 'Purchase history'),
+                ),
+                _MenuItem(
+                  icon: Icons.notifications_none_rounded,
+                  label: 'Notifications',
+                  onTap: () => _open(context, const NotificationsScreen()),
+                ),
+              ]),
+
+              const SizedBox(height: 24),
+              _sectionTitle('Help'),
+              _menuGroup([
+                _MenuItem(
+                  icon: Icons.help_outline_rounded,
+                  label: 'Help and feedback',
+                  onTap: () => _comingSoon(context, 'Help and feedback'),
+                ),
+                _MenuItem(
+                  icon: Icons.privacy_tip_outlined,
+                  label: 'Privacy policy',
+                  onTap: () => showAppSnack(
+                    context,
+                    'The privacy policy link is added before release',
+                  ),
+                ),
+                _MenuItem(
+                  icon: Icons.description_outlined,
+                  label: 'Terms of use',
+                  onTap: () => showAppSnack(
+                    context,
+                    'The terms link is added before release',
+                  ),
+                ),
+                _MenuItem(
+                  icon: Icons.star_outline_rounded,
+                  label: 'Rate Novics',
+                  onTap: () => showAppSnack(
+                    context,
+                    'Rating is available after the app is published',
+                  ),
+                ),
+              ]),
+
+              const SizedBox(height: 24),
+              _sectionTitle('Creators'),
+              _creatorCard(context),
+
+              const SizedBox(height: 24),
+              Center(
+                child: Text(
+                  'Novics version $_appVersion',
+                  style: TextStyle(fontSize: 12, color: AppColors.mutedText),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openCreatorStudio(BuildContext context) async {
+    final ok = await launchUrl(
+      Uri.parse(_creatorStudioUrl),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok && context.mounted) {
+      showAppSnack(context, 'Could not open Creator Studio');
+    }
+  }
+
+  Widget _creatorCard(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.edit_note_rounded, color: AppColors.primary),
+              const SizedBox(width: 8),
+              const Text(
+                'Become a creator',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Publish your novel or comic and earn from readers. '
+            'Creator Studio opens in your browser.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: AppColors.secondaryText,
             ),
           ),
           const SizedBox(height: 12),
-          _buildLibraryTabs(),
-          const SizedBox(height: 12),
-          _buildLibraryGrid(items),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _openCreatorStudio(context),
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: const Text('Open Creator Studio'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.pureWhite,
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  // ---------- Header ----------
+  Widget _streakCard() {
+    final days = streakRepository.last7;
+    final streak = streakRepository.currentStreak;
+    final done = streakRepository.readToday;
 
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const CircleAvatar(
-            radius: 44,
-            backgroundColor: AppColors.surface,
-            backgroundImage: AssetImage('assets/profile/user.jpg'),
-          ),
-          const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Text(
-                _username,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              SvgPicture.asset('assets/icons/streak.svg', width: 28, height: 28),
+              const SizedBox(width: 8),
+              Text(
+                '$streak',
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              const SizedBox(width: 4),
-              // Creator badge
-              const Icon(
-                Icons.verified_rounded,
-                size: 18,
-                color: Colors.purpleAccent,
+              const SizedBox(width: 6),
+              Text(
+                'day streak',
+                style: TextStyle(fontSize: 14, color: AppColors.secondaryText),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < 7; i++)
+                _dayDot(
+                  letter: const [
+                    'M',
+                    'T',
+                    'W',
+                    'T',
+                    'F',
+                    'S',
+                    'S',
+                  ][StreakRepository.daysAgo(6 - i).weekday - 1],
+                  filled: days[i],
+                  isToday: i == 6,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Text(
-            _bio,
-            textAlign: TextAlign.center,
+            done
+                ? 'Today is counted. Keep it going tomorrow.'
+                : 'Read 50% of an episode today to keep your streak.',
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 12,
               height: 1.4,
               color: AppColors.secondaryText,
             ),
@@ -111,142 +252,230 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildLinks() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 8,
-        children: _links.entries
-            .map(
-              (e) => ActionChip(
-                avatar: const Icon(Icons.link_rounded, size: 16),
-                label: Text(e.key),
-                onPressed: () {
-                  // TODO: open e.value with url_launcher.
-                },
-              ),
-            )
-            .toList(),
-      ),
-    );
-  }
-
-  // ---------- Library ----------
-
-  Widget _buildLibraryTabs() {
-    return SizedBox(
-      height: 40,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _libraryTabs.length,
-        itemBuilder: (context, index) {
-          final tab = _libraryTabs[index];
-          final selected = _selectedLibraryTab == tab;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(tab),
-              selected: selected,
-              onSelected: (_) => setState(() => _selectedLibraryTab = tab),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildLibraryGrid(List<Story> items) {
-    if (items.isEmpty) {
-      return SizedBox(
-        height: 120,
-        child: Center(
-          child: Text(
-            'Nothing in $_selectedLibraryTab yet',
-            style: TextStyle(color: AppColors.secondaryText),
+  Widget _dayDot({
+    required String letter,
+    required bool filled,
+    required bool isToday,
+  }) {
+    return Column(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: filled ? AppColors.streak : AppColors.elevatedSurface,
+            border: isToday && !filled
+                ? Border.all(color: AppColors.streak)
+                : null,
           ),
+          child: filled
+              ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+              : null,
         ),
-      );
-    }
+        const SizedBox(height: 4),
+        Text(
+          letter,
+          style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+        ),
+      ],
+    );
+  }
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: items.length,
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 108,
-        mainAxisSpacing: 10.4,
-        crossAxisSpacing: 12,
-        mainAxisExtent: 215,
+  Widget _guestCard(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
       ),
-      itemBuilder: (context, index) {
-        final story = items[index];
-        return GestureDetector(
-          onTap: () {
-            // TODO: Navigator.push to StoryDetailsScreen(story: story)
-          },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: double.infinity,
-                  height: 158,
-                  color: AppColors.surface,
-                  child: Image.asset(
-                    story.coverPath,
-                    fit: BoxFit.cover,
-                    cacheWidth: 360,
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 28,
+            backgroundColor: AppColors.elevatedSurface,
+            child: Icon(
+              Icons.person_outline_rounded,
+              size: 30,
+              color: AppColors.secondaryText,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Guest reader',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Sign in to sync your library, purchases and unlocks.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: AppColors.secondaryText,
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                story.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  height: 1.2,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                story.genre.join(' / '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
-              ),
-            ],
+              ],
+            ),
           ),
-        );
-      },
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () =>
+                showAppSnack(context, 'Sign in is coming with accounts'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: BorderSide(color: AppColors.primary.withValues(alpha: 0.6)),
+              visualDensity: VisualDensity.compact,
+            ),
+            child: const Text('Sign in'),
+          ),
+        ],
+      ),
     );
   }
 
-  // Placeholder data per tab. Replace with real user lists.
-  List<Story> _itemsFor(String tab) {
-    switch (tab) {
-      case 'Bookmarks':
-        return dummyNovels.take(3).toList();
-      case 'Subscribed':
-        return dummyComics.take(4).toList();
-      default:
-        return [...dummyNovels.take(3), ...dummyComics.take(3)];
-    }
+  /// Four totals: coins, Flames, subscriptions and unlocked series.
+  Widget _statsRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: _statCard(
+            'Coins',
+            formatCount(walletRepository.coins),
+            Color(0xFFFFC83D),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _statCard(
+            'Gifts',
+            formatCount(walletRepository.gifts),
+            AppColors.gift,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _statCard(
+            'Subscribed',
+            formatCount(subscriptionRepository.subscribedIds.length),
+            AppColors.primary,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _statCard(
+            'Unlocked',
+            formatCount(unlockRepository.unlockedStoryIds.length),
+            AppColors.success,
+          ),
+        ),
+      ],
+    );
   }
 
-  // ---------- Actions (placeholders) ----------
-
-  void _openPostSheet() {
-    // TODO: open a sheet or screen to choose Novel or Comic and upload.
+  Widget _statCard(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+          ),
+        ],
+      ),
+    );
   }
 
-  void _openMenu() {
-    // TODO: open settings, logout, help, etc.
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  /// A rounded group of rows, with dividers between them.
+  Widget _menuGroup(List<_MenuItem> items) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            items[i].build(),
+            if (i < items.length - 1)
+              Divider(
+                height: 1,
+                indent: 52,
+                color: Colors.white.withValues(alpha: 0.06),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuItem {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _MenuItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  Widget build() {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: AppColors.primaryText),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 22,
+              color: AppColors.mutedText,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

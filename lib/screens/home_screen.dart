@@ -1,24 +1,33 @@
-import 'dart:math';
-
+// Flutter and ads
 import 'package:flutter/material.dart';
-
-import '../config/ad_ids.dart';
-import '../data/library_repository.dart';
-import '../models/library_entry.dart';
-import '../models/story_model.dart';
-import '../theme/app_colors.dart';
-import 'category_screen.dart';
-import '../theme/app_text_styles.dart';
-import '../widgets/novics_banner_ad.dart';
-import 'story_details_screen.dart';
-import 'story_reader_screen.dart';
-import '../widgets/app_image.dart';
-import 'notifications_screen.dart';
-import 'store_screen.dart';
-import 'story_list_screen.dart';
-import 'ranking_list_screen.dart';
-
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+
+// Config, data and models
+import '../config/ad_ids.dart';
+import '../data/language_progress_repository.dart';
+import '../data/library_repository.dart';
+import '../data/story_repository.dart';
+import '../models/story_model.dart';
+
+// Theme and shared widgets
+import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
+import '../utils/ranking.dart';
+import '../widgets/app_image.dart';
+import '../widgets/novics_banner_ad.dart';
+
+// Screens this file opens
+import 'category_screen.dart';
+import 'notifications_screen.dart';
+import 'ranking_list_screen.dart';
+import 'story_details_screen.dart';
+import 'story_list_screen.dart';
+import 'story_reader_screen.dart';
+import 'store_screen.dart';
+
+/// Newest series first, by creation date.
+int _newestFirst(Story a, Story b) =>
+    (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000));
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -50,67 +59,19 @@ class _HomeScreenState extends State<HomeScreen> {
     return ['All', ...sorted];
   }
 
-  /// "You May Also Like" score, 0 to 1 (higher is shown first).
-  /// 50% weekly reads (momentum), 30% total reads (popularity),
-  /// 20% freshness (full bonus for 30 days, fading to 0 by 365 days).
-  /// Reads use a log scale so one huge series can't hide the rest.
-  List<Story> _youMayAlsoLike(
-    List<Story> typeFiltered,
-    List<Story> trending,
-    List<Story> popular,
-  ) {
-    final topIds = <String>{
-      for (final s in trending.take(15)) s.id,
-      for (final s in popular.take(15)) s.id,
-    };
+  // Series with an unfinished language, most recently read first (max 5).
+  List<Story> get _continueReading {
+    DateTime lastRead(Story s) =>
+        languageProgressRepository.lastReadAt(s.id) ?? DateTime(2000);
 
-    final candidates = typeFiltered
-        .where((s) => !topIds.contains(s.id))
-        .toList();
-    if (candidates.isEmpty) return candidates;
+    final stories =
+        storyRepository
+            .all()
+            .where(languageProgressRepository.isReading)
+            .toList()
+          ..sort((a, b) => lastRead(b).compareTo(lastRead(a)));
 
-    final now = DateTime.now();
-
-    final maxWeekly = candidates.fold<int>(
-      0,
-      (m, s) => s.weeklyReads > m ? s.weeklyReads : m,
-    );
-    final maxTotal = candidates.fold<int>(
-      0,
-      (m, s) => s.totalReads > m ? s.totalReads : m,
-    );
-
-    double logNorm(int value, int maxValue) {
-      if (maxValue <= 0) return 0;
-      return log(1 + value) / log(1 + maxValue);
-    }
-
-    double freshness(Story s) {
-      final created = s.createdAt ?? now.subtract(const Duration(days: 365));
-      final days = now.difference(created).inDays;
-      if (days <= 30) return 1;
-      if (days >= 365) return 0;
-      return 1 - (days - 30) / (365 - 30);
-    }
-
-    double score(Story s) =>
-        0.5 * logNorm(s.weeklyReads, maxWeekly) +
-        0.3 * logNorm(s.totalReads, maxTotal) +
-        0.2 * freshness(s);
-
-    candidates.sort((a, b) => score(b).compareTo(score(a)));
-    return candidates;
-  }
-
-  // Series the reader is in the middle of, most recently read first.
-  List<LibraryEntry> get _continueReading {
-    final reading = libraryRepository.entries.where((e) => e.isReading).toList()
-      ..sort(
-        (a, b) => (b.lastReadAt ?? DateTime(2000)).compareTo(
-          a.lastReadAt ?? DateTime(2000),
-        ),
-      );
-    return reading.take(10).toList();
+    return stories.take(5).toList();
   }
 
   @override
@@ -132,8 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     // 1. Combine Novels & Comics into one master list
-    final List<Story> allStories = [...dummyNovels, ...dummyComics];
-
+    final List<Story> allStories = storyRepository.all();
     // 2. Filter by top pill: 'All', 'Novels' (!isComic), or 'Comics' (isComic)
     final List<Story> typeFilteredStories = _selectedBookType == 'All'
         ? allStories
@@ -143,34 +103,36 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final categories = _availableCategories(typeFilteredStories);
 
-    // 3. Sort sections automatically
-    final newlyReleasedStories = [...typeFilteredStories]
-      ..sort(
-        (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
-          a.createdAt ?? DateTime(2000),
-        ),
-      );
-
+    // 3. Trending and Popular
     final trendingStories = [...typeFilteredStories]
       ..sort((a, b) => b.weeklyReads.compareTo(a.weeklyReads));
 
     final popularStories = [...typeFilteredStories]
       ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
 
-    // 4. Filter by category, most read first
+    // 4. Newly Released: series created in the last 10 days.
+    //    The row shows only these. See all shows every series, newest first.
+    final cutoff = DateTime.now().subtract(const Duration(days: 10));
+    final allNewlyReleased = [...typeFilteredStories]..sort(_newestFirst);
+    final newlyReleasedStories = allNewlyReleased
+        .where((s) => (s.createdAt ?? DateTime(2000)).isAfter(cutoff))
+        .toList();
+
+    // 5. Categories: genre filter, ranked by the shared score
     final categoryBase = _selectedCategory == 'All'
         ? typeFilteredStories
         : typeFilteredStories
               .where((s) => s.genre.contains(_selectedCategory))
               .toList();
-    final categoryFilteredStories = [...categoryBase]
-      ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+    final categoryFilteredStories = rankByScore(categoryBase);
 
-    // 5. You May Also Like: skips the top 15 of Trending and Popular
-    final youMayAlsoLike = _youMayAlsoLike(
-      typeFilteredStories,
-      trendingStories,
-      popularStories,
+    // 6. You May Also Like: stories outside the top 15 of Trending and Popular
+    final topIds = <String>{
+      for (final s in trendingStories.take(15)) s.id,
+      for (final s in popularStories.take(15)) s.id,
+    };
+    final youMayAlsoLike = rankByScore(
+      typeFilteredStories.where((s) => !topIds.contains(s.id)).toList(),
     );
 
     return Scaffold(
@@ -209,7 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: ListView(
         cacheExtent: 1000,
         children: [
-          // Continue Reading (Your horizontal 350px card row)
+          // Continue Reading
           if (_continueReading.isNotEmpty) ...[
             const Padding(
               padding: EdgeInsets.only(
@@ -250,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // Section 1: Trending (Horizontal Row - max 15)
+          // Trending (ranking screen)
           _buildSectionHeader(
             'Trending',
             onSeeAllTap: () =>
@@ -258,20 +220,21 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           _buildStoryRow(stories: trendingStories),
 
-          // Section 2: Popular (Horizontal Row - max 15)
+          // Popular (ranking screen)
           _buildSectionHeader(
             'Popular',
             onSeeAllTap: () => _openRanking('Popular', popularStories),
           ),
           _buildStoryRow(stories: popularStories),
 
-          // Section 3: Newly Released (Horizontal Row - max 15)
-          _buildSectionHeader(
-            'Newly Released',
-            onSeeAllTap: () =>
-                _openList('Newly Released', newlyReleasedStories),
-          ),
-          _buildStoryRow(stories: newlyReleasedStories),
+          // Newly Released: hidden when no series is from the last 10 days
+          if (newlyReleasedStories.isNotEmpty) ...[
+            _buildSectionHeader(
+              'Newly Released',
+              onSeeAllTap: () => _openList('Newly Released', allNewlyReleased),
+            ),
+            _buildStoryRow(stories: newlyReleasedStories),
+          ],
 
           // Banner Ad 1
           KeepAliveBannerAd(
@@ -281,7 +244,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // Section 4: Category Filter & 3x3 Grid (max 9)
+          // Categories: genre pills and a 3x3 preview
           _buildSectionHeader(
             'Categories',
             onSeeAllTap: () {
@@ -319,7 +282,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-          // Section 5: You May Also Like (hidden when there is nothing to show)
+          // You May Also Like (hidden when there is nothing to show)
           if (youMayAlsoLike.isNotEmpty) ...[
             _buildSectionHeader('You May Also Like'),
             _buildStoryGrid(stories: youMayAlsoLike),
@@ -362,8 +325,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildContinueReadingCard(LibraryEntry entry) {
-    final story = entry.story;
+  Widget _buildContinueReadingCard(Story story) {
+    final spot = languageProgressRepository.readingSpot(story);
+    if (spot == null) return const SizedBox.shrink();
+
     final String tagText = story.isComic ? 'Comic' : 'Novel';
     final String unit = story.isComic ? 'Episode' : 'Chapter';
 
@@ -417,7 +382,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$tagText • $unit ${entry.currentChapter} / ${entry.totalChapters}',
+                      '$tagText • $unit ${spot.chapter} / ${spot.total} • ${spot.language}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -429,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: LinearProgressIndicator(
-                        value: entry.progress,
+                        value: spot.progress,
                         minHeight: 5,
                         backgroundColor: AppColors.elevatedSurface,
                         valueColor: const AlwaysStoppedAnimation<Color>(
@@ -442,7 +407,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(width: 12),
               GestureDetector(
-                onTap: () => _openReader(entry),
+                onTap: () => _openReader(story, spot),
                 child: Container(
                   width: 35,
                   height: 35,
@@ -471,20 +436,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openReader(LibraryEntry entry) {
-    final chapter = (entry.currentChapter == 0 || entry.isCompleted)
-        ? 1
-        : entry.currentChapter;
-    final percent = chapter == entry.currentChapter ? entry.resumePercent : 0.0;
-
+  void _openReader(Story story, ReadingSpot spot) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => StoryReaderScreen(
-          story: entry.story,
-          chapterNumber: chapter,
-          isImageChapter: entry.story.isImageChapter(chapter),
-          startPercent: percent,
+          story: story,
+          chapterNumber: spot.chapter,
+          isImageChapter: story.isImageChapter(spot.chapter),
+          startPercent: spot.percent,
+          language: spot.language,
         ),
       ),
     );

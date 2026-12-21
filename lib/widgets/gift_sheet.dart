@@ -4,12 +4,12 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../data/wallet_repository.dart';
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
-import '../data/local_revenue_service.dart';
+import '../utils/count_format.dart';
 import '../utils/snack.dart';
 
-const List<int> _sendOptions = [1, 5, 10];
+const List<int> _giftOptions = [1, 5, 10];
 
-Future<void> showFlameSheet(BuildContext context, Story story) {
+Future<void> showGiftSheet(BuildContext context, Story story) {
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: AppColors.surface,
@@ -25,19 +25,31 @@ Future<void> showFlameSheet(BuildContext context, Story story) {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SvgPicture.asset(
-                  'assets/icons/flame.svg',
-                  width: 26,
-                  height: 26,
+                Row(
+                  children: [
+                    SvgPicture.asset(
+                      'assets/icons/gift.svg',
+                      width: 26,
+                      height: 26,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Send a Gift to ${story.creatorName}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Flames: ${w.flames}  ·  Coins: ${w.coins}',
+                  'Gifts: ${formatCount(w.gifts)}  ·  Coins: ${formatCount(w.coins)}',
                   style: TextStyle(color: AppColors.secondaryText),
                 ),
                 const SizedBox(height: 16),
 
-                // Send Flames
+                // Send Gifts
                 const Text(
                   'Send',
                   style: TextStyle(fontWeight: FontWeight.w600),
@@ -47,21 +59,21 @@ Future<void> showFlameSheet(BuildContext context, Story story) {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    for (final n in _sendOptions)
+                    for (final n in _giftOptions)
                       ActionChip(
-                        label: Text('$n Flame${n > 1 ? 's' : ''}'),
+                        label: Text('$n Gift${n > 1 ? 's' : ''}'),
                         onPressed: () {
-                          final ok = w.sendFlames(story.id, n);
+                          final ok = w.sendGifts(story.id, n);
                           if (!ok) {
                             _snack(
                               context,
-                              'Not enough Flames. Get more below.',
+                              'Not enough Gifts. Get more below.',
                             );
                             return;
                           }
                           _snack(
                             context,
-                            'Sent $n Flame${n > 1 ? 's' : ''} to ${story.creatorName}',
+                            'Sent $n Gift${n > 1 ? 's' : ''} to ${story.creatorName}',
                           );
                           Navigator.pop(sheetContext);
                         },
@@ -70,27 +82,27 @@ Future<void> showFlameSheet(BuildContext context, Story story) {
                 ),
                 const SizedBox(height: 20),
 
-                // Get Flames with coins
+                // Get Gifts with coins
                 const Text(
-                  'Get Flames with coins',
+                  'Get Gifts with coins',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton(
                   onPressed: () {
-                    final ok = w.convertCoinsToFlames(1);
+                    final ok = w.convertCoinsToGifts(1);
                     _snack(
                       context,
                       ok
-                          ? 'Got 1 Flame for $coinsPerFlame coins'
+                          ? 'Got 1 Gift for $coinsPerGift coins'
                           : 'Not enough coins',
                     );
                   },
-                  child: Text('1 Flame · $coinsPerFlame coins'),
+                  child: Text('1 Gift · $coinsPerGift coins'),
                 ),
                 const SizedBox(height: 20),
 
-                // Get Flames or coins with real money
+                // Get Gifts or coins with real money
                 const Text(
                   'Buy with money',
                   style: TextStyle(fontWeight: FontWeight.w600),
@@ -102,11 +114,11 @@ Future<void> showFlameSheet(BuildContext context, Story story) {
                   children: [
                     OutlinedButton(
                       onPressed: () {
-                        // Later: Play Billing purchase of the 5-Flame product.
-                        w.addFlames(5);
-                        _snack(context, 'Added 5 Flames (test)');
+                        // Later: Play Billing purchase of the 5-Gift product.
+                        w.addGifts(5);
+                        _snack(context, 'Added 5 Gifts (test)');
                       },
-                      child: const Text('5 Flames · ₹50'),
+                      child: const Text('5 Gifts · ₹50'),
                     ),
                     OutlinedButton(
                       onPressed: () {

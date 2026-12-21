@@ -5,6 +5,7 @@ import '../data/wallet_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/snack.dart';
+import '../utils/count_format.dart';
 
 enum PurchaseResult { success, cancelled, failed, pending }
 
@@ -33,9 +34,9 @@ class StoreScreen extends StatelessWidget {
     (coins: 3125, price: '₹2500'),
   ];
 
-  static const _flamePacks = [
-    (flames: 5, price: '₹50'),
-    (flames: 20, price: '₹200'),
+  static const _giftPacks = [
+    (gifts: 5, price: '₹50'),
+    (gifts: 20, price: '₹200'),
   ];
 
   @override
@@ -64,21 +65,21 @@ class StoreScreen extends StatelessWidget {
                     Expanded(
                       child: _balance(
                         'Coins',
-                        '${w.coins}',
+                        formatCount(w.coins),
                         Icon(
                           Icons.monetization_on_rounded,
-                          color: AppColors.novels,
+                          color: Color(0xFFFFC83D),
                         ),
                       ),
                     ),
                     Expanded(
                       child: _balance(
-                        'Flames',
-                        '${w.flames}',
+                        'Gifts',
+                        formatCount(w.gifts),
                         SvgPicture.asset(
-                          'assets/icons/flame.svg',
-                          width: 30,
-                          height: 30,
+                          'assets/icons/gift.svg',
+                          width: 24,
+                          height: 24,
                         ),
                       ),
                     ),
@@ -94,7 +95,7 @@ class StoreScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Use coins to unlock episodes and chapters, or to send Flames.',
+                'Use coins to unlock episodes and chapters, or to send Gifts.',
                 style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
               ),
               const SizedBox(height: 12),
@@ -109,21 +110,21 @@ class StoreScreen extends StatelessWidget {
 
               // Flame packs
               const Text(
-                'Flames',
+                'Gifts',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 4),
               Text(
-                'Send Flames to show support for creators.',
+                'Send Gifts to show support for creators.',
                 style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
               ),
               const SizedBox(height: 12),
-              for (final pack in _flamePacks)
+              for (final pack in _giftPacks)
                 _PackTile(
-                  title: '${pack.flames} Flames',
+                  title: '${pack.gifts} Gifts',
                   price: pack.price,
-                  productId: 'flames_${pack.flames}',
-                  onSuccess: () => w.addFlames(pack.flames),
+                  productId: 'gifts_${pack.gifts}',
+                  onSuccess: () => w.addGifts(pack.gifts),
                 ),
             ],
           );

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- Box body -->
+  <rect x="5" y="12" width="14" height="9" rx="1" fill="#E11D48"/>
+  <!-- Lid -->
+  <rect x="3" y="8" width="18" height="4" rx="1" fill="#FB7185"/>
+  <!-- Yellow ribbon down the box and lid -->
+  <rect x="10.5" y="8" width="3" height="13" fill="#FFC83D"/>
+  <!-- Bow loops -->
+  <path d="M12 8 C9 2, 5 3, 6 6 C6.5 7.5, 10 8, 12 8 Z" fill="#FFC83D"/>
+  <path d="M12 8 C15 2, 19 3, 18 6 C17.5 7.5, 14 8, 12 8 Z" fill="#FFC83D"/>
+  <!-- Bow shine -->
+  <path d="M12 8 C9 4, 7 4.5, 7 6 C7.5 7, 10 7.8, 12 8 Z" fill="#FFFFFF" opacity="0.4"/>
+  <path d="M12 8 C15 4, 17 4.5, 17 6 C16.5 7, 14 7.8, 12 8 Z" fill="#FFFFFF" opacity="0.4"/>
+</svg>

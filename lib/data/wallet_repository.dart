@@ -2,19 +2,21 @@ import 'package:flutter/foundation.dart';
 
 import '../models/story_model.dart';
 
-const int coinsPerFlame = 10; // 10 coins = 1 Flame = ₹10
+const int coinsPerGift = 10; // 10 coins = 1 Gift = ₹10
 
 class WalletRepository extends ChangeNotifier {
   int _coins = 100; // fake starting balance for testing
-  int _flames = 0;
-  final Map<String, int> _flamesSentByStory = {};
-
-  /// Story's total Flames: its base count plus Flames sent from this phone.
-  int totalFlamesFor(Story story) => story.totalFlames + flamesSentTo(story.id);
+  int _gifts = 0;
+  final Map<String, int> _giftsSentByStory = {};
 
   int get coins => _coins;
-  int get flames => _flames;
-  int flamesSentTo(String storyId) => _flamesSentByStory[storyId] ?? 0;
+  int get gifts => _gifts;
+
+  /// Gifts sent from this phone to one story.
+  int giftsSentTo(String storyId) => _giftsSentByStory[storyId] ?? 0;
+
+  /// A story's total gifts: its base count plus gifts sent from this phone.
+  int totalGiftsFor(Story story) => story.totalGifts + giftsSentTo(story.id);
 
   /// Later: call this only after Play Billing purchase is verified by the server.
   void addCoins(int amount) {
@@ -23,29 +25,29 @@ class WalletRepository extends ChangeNotifier {
   }
 
   /// Later: call this only after Play Billing purchase is verified by the server.
-  void addFlames(int amount) {
-    _flames += amount;
+  void addGifts(int amount) {
+    _gifts += amount;
     notifyListeners();
   }
 
-  /// Spend coins to get Flames. Returns false if coins are not enough.
-  bool convertCoinsToFlames(int flameCount) {
-    final cost = flameCount * coinsPerFlame;
+  /// Spend coins to get Gifts. Returns false if coins are not enough.
+  bool convertCoinsToGifts(int giftCount) {
+    final cost = giftCount * coinsPerGift;
     if (_coins < cost) return false;
     _coins -= cost;
-    _flames += flameCount;
+    _gifts += giftCount;
     notifyListeners();
     return true;
   }
 
-  /// Send Flames to a story's creator. Returns false if Flames are not enough.
-  bool sendFlames(String storyId, int flameCount) {
-    if (_flames < flameCount) return false;
-    _flames -= flameCount;
-    _flamesSentByStory.update(
+  /// Send Gifts to a story's creator. Returns false if Gifts are not enough.
+  bool sendGifts(String storyId, int giftCount) {
+    if (_gifts < giftCount) return false;
+    _gifts -= giftCount;
+    _giftsSentByStory.update(
       storyId,
-      (v) => v + flameCount,
-      ifAbsent: () => flameCount,
+      (v) => v + giftCount,
+      ifAbsent: () => giftCount,
     );
     notifyListeners();
     return true;

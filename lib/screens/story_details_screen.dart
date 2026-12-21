@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
@@ -14,8 +15,10 @@ import '../data/subscription_repository.dart';
 import '../data/unlock_repository.dart';
 import '../widgets/unlock_sheet.dart';
 import '../utils/snack.dart';
-
-import 'package:flutter_svg/flutter_svg.dart';
+import '../data/language_repository.dart';
+import '../widgets/language_sheet.dart';
+import '../utils/language_label.dart';
+import '../data/language_progress_repository.dart';
 
 class StoryDetailsScreen extends StatefulWidget {
   final Story story;
@@ -43,12 +46,14 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     super.initState();
     libraryRepository.addListener(_onLibraryChanged);
     unlockRepository.addListener(_onLibraryChanged);
+    languageRepository.addListener(_onLibraryChanged);
   }
 
   @override
   void dispose() {
     libraryRepository.removeListener(_onLibraryChanged);
     unlockRepository.removeListener(_onLibraryChanged);
+    languageRepository.removeListener(_onLibraryChanged);
     super.dispose();
   }
 
@@ -98,19 +103,18 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
 
   static const Color _coinGold = Color(0xFFFFC83D);
 
-  Widget _episodeTrailing(Story story, int chapterNum) {
-    // Unlocked by the reader (coins or ad): green open padlock, stays forever
-    if (unlockRepository.isUnlockedByReader(story, chapterNum)) {
+  Widget _episodeTrailing(Story story, String language, int chapterNum) {
+    // Unlocked by the reader in this language: green open padlock
+    if (unlockRepository.isUnlockedByReader(story, language, chapterNum)) {
       return Icon(Icons.lock_open_rounded, size: 18, color: AppColors.success);
     }
 
-    // Free episode: nothing
-    if (!unlockRepository.isLocked(story, chapterNum)) {
+    // Free: nothing
+    if (!unlockRepository.isLocked(story, language, chapterNum)) {
       return const SizedBox.shrink();
     }
 
-    // Locked: ad icon (purple if usable now, grey if not yet) and gold coin price
-    final adState = unlockRepository.adIconState(story, chapterNum);
+    final adState = unlockRepository.adIconState(story, language, chapterNum);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -138,25 +142,66 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     );
   }
 
-  Future<void> _openChapter(int chapterNumber, bool isImageChapter) async {
-    if (unlockRepository.isLocked(widget.story, chapterNumber)) {
+  Widget _languageButton(Story story) {
+    final active = story.hasMultipleLanguages;
+    final current = languageRepository.selectedFor(story);
+    final color = active ? AppColors.pureWhite : AppColors.mutedText;
+
+    return GestureDetector(
+      onTap: active ? () => showLanguageSheet(context, story) : null,
+      child: Container(
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: active ? const Color(0xFF4A4A5C) : Colors.transparent,
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.language_rounded, size: 14, color: color),
+            const SizedBox(width: 4),
+            Text(
+              languageLabel(current),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+            if (active) ...[
+              const SizedBox(width: 2),
+              Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: color),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openChapter(
+    int chapterNumber,
+    bool isImageChapter,
+    String language,
+  ) async {
+    if (unlockRepository.isLocked(widget.story, language, chapterNumber)) {
       final unlocked = await showUnlockSheet(
         context,
         widget.story,
+        language,
         chapterNumber,
       );
       if (!unlocked || !mounted) return;
     }
 
-    final entry = libraryRepository.entryFor(widget.story.id);
-
-    double percent = 0.0;
-    if (entry != null &&
-        !entry.isCompleted &&
-        entry.currentChapter == chapterNumber &&
-        entry.resumePercent < 0.98) {
-      percent = entry.resumePercent;
-    }
+    final percent = languageProgressRepository.percentFor(
+      widget.story.id,
+      language,
+      chapterNumber,
+    );
 
     if (!mounted) return;
     Navigator.push(
@@ -167,6 +212,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
           chapterNumber: chapterNumber,
           isImageChapter: isImageChapter,
           startPercent: percent,
+          language: language,
         ),
       ),
     );
@@ -179,7 +225,11 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     final String badgeText = story.isComic ? 'Comic' : 'Novel';
     final String storygroup = story.isComic ? 'Episodes' : 'Chapters';
     final String storyunit = story.isComic ? 'Episode' : 'Chapter';
-    final allChapters = List.generate(story.totalChapters, (i) => i + 1);
+    final language = languageRepository.selectedFor(story);
+    final allChapters = List.generate(
+      story.chaptersFor(language),
+      (i) => i + 1,
+    );
     final chapters = widget.downloadedOnly
         ? allChapters.where(widget.downloadedChapters.contains).toList()
         : allChapters;
@@ -342,25 +392,31 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: badgeColor,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  badgeText,
-                                  style: TextStyle(
-                                    color: story.isComic
-                                        ? Colors.white
-                                        : Colors.black,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: badgeColor,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      badgeText,
+                                      style: TextStyle(
+                                        color: story.isComic
+                                            ? Colors.white
+                                            : Colors.black,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: 8),
+                                  _languageButton(story),
+                                ],
                               ),
                               const SizedBox(height: 10),
                               Text(
@@ -403,12 +459,12 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                                     ),
                                     const SizedBox(width: 12),
                                     SvgPicture.asset(
-                                      'assets/icons/flame.svg',
-                                      width: 26,
-                                      height: 26,
+                                      'assets/icons/gift.svg',
+                                      width: 18,
+                                      height: 18,
                                     ),
                                     Text(
-                                      '${formatCount(walletRepository.totalFlamesFor(story))} Flames',
+                                      '${formatCount(walletRepository.totalGiftsFor(story))} Gifts',
                                       style: TextStyle(
                                         color: AppColors.primaryText,
                                         fontSize: 12,
@@ -468,7 +524,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'Step into the world of ${story.title}. Follow unforgettable characters through twists of fate, hidden secrets, and extraordinary adventures across realms where every choice shapes destiny.',
+                            story.summary,
                             maxLines: _isSynopsisExpanded ? 10 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -482,36 +538,58 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                       ),
                     ),
                   ),
-                  if (story.subgenre.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final tag in story.subgenre)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                            child: Text(
-                              tag,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.secondaryText,
-                              ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color:
+                              (story.isCompleted
+                                      ? const Color(0xFFEF4444)
+                                      : const Color(0xFF22C55E))
+                                  .withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Text(
+                          story.isCompleted ? 'Ended' : 'Ongoing',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: story.isCompleted
+                                ? const Color(0xFFEF4444)
+                                : const Color(0xFF22C55E),
+                          ),
+                        ),
+                      ),
+                      for (final tag in story.subgenre)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                          child: Text(
+                            tag,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.secondaryText,
                             ),
                           ),
-                      ],
-                    ),
-                  ],
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
 
-                  // Episodes Section Header
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -533,8 +611,8 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                   ),
                   if (chapters.any(
                     (c) =>
-                        unlockRepository.isLocked(story, c) ||
-                        unlockRepository.isUnlockedByReader(story, c),
+                        unlockRepository.isLocked(story, language, c) ||
+                        unlockRepository.isUnlockedByReader(story, language, c),
                   )) ...[
                     const SizedBox(height: 10),
                     _unlockLegend(story),
@@ -550,7 +628,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
               final bool isImageChapter = story.isImageChapter(chapterNum);
 
               return InkWell(
-                onTap: () => _openChapter(chapterNum, isImageChapter),
+                onTap: () => _openChapter(chapterNum, isImageChapter, language),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -602,17 +680,26 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              unlockRepository.freeInLabel(story, chapterNum) ??
-                                  _formatDate(story.releaseDate(chapterNum)),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.secondaryText,
-                              ),
+                              unlockRepository.freeInLabel(
+                                    story,
+                                    language,
+                                    chapterNum,
+                                  ) ??
+                                  _formatDate(
+                                    story.releaseDate(
+                                      chapterNum,
+                                      language: language,
+                                    ),
+                                  ),
                             ),
                           ],
                         ),
                       ),
-                      if (unlockRepository.isLocked(story, chapterNum))
+                      if (unlockRepository.isLocked(
+                        story,
+                        language,
+                        chapterNum,
+                      ))
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: Icon(
@@ -621,7 +708,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                             color: AppColors.secondaryText,
                           ),
                         ),
-                      _episodeTrailing(story, chapterNum),
+                      _episodeTrailing(story, language, chapterNum),
                     ],
                   ),
                 ),

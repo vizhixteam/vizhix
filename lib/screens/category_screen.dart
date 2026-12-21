@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:novics/screens/story_details_screen.dart';
 
 import '../models/story_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/app_image.dart';
+import '../utils/ranking.dart';
 import '../widgets/story_list_tile.dart';
+import 'story_details_screen.dart';
+import '../data/story_repository.dart';
 
 class AllCategoryScreen extends StatefulWidget {
   final String initialCategory;
@@ -34,10 +35,7 @@ class _AllCategoryScreenState extends State<AllCategoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Shows ALL matching comics (no 15-item cap here).
-    // Copy the list before sorting so the global dummyComics list isn't reordered.
-    final List<Story> allStories = [...dummyNovels, ...dummyComics];
-
+    final List<Story> allStories = storyRepository.all();
     final List<Story> typeFiltered = _selectedBookType == 'All'
         ? allStories
         : _selectedBookType == 'Novels'
@@ -46,13 +44,14 @@ class _AllCategoryScreenState extends State<AllCategoryScreen> {
 
     final categories = _availableCategories(typeFiltered);
 
-    final filteredTopics =
-        (_selectedCategory == 'All'
-              ? typeFiltered
-              : typeFiltered
-                    .where((s) => s.genre.contains(_selectedCategory))
-                    .toList())
-          ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+    final genreStories = _selectedCategory == 'All'
+        ? typeFiltered
+        : typeFiltered
+              .where((s) => s.genre.contains(_selectedCategory))
+              .toList();
+
+    // Same ranking as Home (momentum, popularity, freshness). No cap.
+    final filteredTopics = rankByScore(genreStories);
 
     return Scaffold(
       appBar: AppBar(
@@ -63,7 +62,7 @@ class _AllCategoryScreenState extends State<AllCategoryScreen> {
       ),
       body: Column(
         children: [
-          // Genre Filter Pills at the Top
+          // Genre filter pills
           SizedBox(
             height: 52,
             child: ListView.builder(
@@ -106,7 +105,7 @@ class _AllCategoryScreenState extends State<AllCategoryScreen> {
             ),
           ),
 
-          // Full 3-Column Scrollable Grid of Every Matching Book
+          // Every matching series, ranked, with no limit
           Expanded(
             child: filteredTopics.isEmpty
                 ? Center(
