@@ -14,6 +14,7 @@ import '../utils/count_format.dart';
 import '../widgets/app_image.dart';
 import 'story_details_screen.dart';
 import 'story_reader_screen.dart';
+import '../widgets/read_button.dart';
 
 enum _SortMode {
   recent('Latest first'),
@@ -357,10 +358,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return total == 0 ? 0 : (done / total).clamp(0.0, 1.0);
   }
 
-  /// Completed row: the languages the reader finished.
+  /// Completed row: the languages the reader finished, kept short.
   String _completedLine(Story story) {
-    final langs = languageProgressRepository.startedLanguages(story.id);
-    return 'Completed in ${langs.join(', ')}';
+    final done = languageProgressRepository
+        .startedLanguages(story.id)
+        .where(
+          (lang) => languageProgressRepository.isLanguageFinished(story, lang),
+        )
+        .toList();
+
+    if (done.isEmpty) return 'Completed';
+    if (done.length <= 2) return 'Completed in ${done.join(', ')}';
+    return 'Completed in ${done.take(2).join(', ')} +${done.length - 2}';
   }
 
   /// Play button: the unfinished language, from the last chapter opened.
@@ -676,6 +685,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   // ---------- Entry row ----------
 
+  /// The language the reader opened most recently for this series.
+  String? _lastReadLanguage(Story story) {
+    String? best;
+    DateTime? bestAt;
+    for (final lang in languageProgressRepository.startedLanguages(story.id)) {
+      final at = languageProgressRepository
+          .progressFor(story.id, lang)
+          ?.lastReadAt;
+      if (at != null && (bestAt == null || at.isAfter(bestAt))) {
+        best = lang;
+        bestAt = at;
+      }
+    }
+    return best;
+  }
+
+  /// The title on a Library card. Reading uses the language still in
+  /// progress, so it matches the Continue line. Other filters use the
+  /// language read most recently.
+  String _cardTitle(LibraryEntry entry) {
+    final story = entry.story;
+    final lang = _filter == LibraryFilter.reading
+        ? languageProgressRepository.unfinishedLanguage(story)
+        : _lastReadLanguage(story);
+    return story.titleFor(lang ?? story.defaultLanguage);
+  }
+
   Widget _buildEntryCard(LibraryEntry entry) {
     final story = entry.story;
     final typeLabel = story.isComic ? 'Comic' : 'Novel';
@@ -725,7 +761,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 children: [
                   const SizedBox(height: 12),
                   Text(
-                    story.title,
+                    _cardTitle(entry),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodyText.copyWith(
@@ -833,11 +869,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           color: AppColors.primary,
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          _completedLine(story),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            _completedLine(story),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -850,22 +890,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             // Reading: play button (hidden in delete mode)
             if (!_selecting && filter == LibraryFilter.reading) ...[
               const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => _openReader(entry),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.play_arrow_rounded,
-                    color: AppColors.pureWhite,
-                    size: 22,
-                  ),
-                ),
-              ),
+              ReadButton(onTap: () => _openReader(entry)),
             ],
 
             // Bookmarks: tappable bookmark button (hidden in delete mode)

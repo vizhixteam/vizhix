@@ -30,6 +30,8 @@ import '../data/content_repository.dart';
 import '../data/language_repository.dart';
 import '../data/story_repository.dart';
 import '../data/language_progress_repository.dart';
+import '../data/reader_font_repository.dart';
+import '../theme/app_text_styles.dart';
 
 // Dark reading themes only, so the end-of-chapter section stays readable.
 const List<({String name, Color bg, Color text})> _readerThemes = [
@@ -37,13 +39,6 @@ const List<({String name, Color bg, Color text})> _readerThemes = [
   (name: 'Sepia', bg: Color(0xFFF4ECD8), text: Color(0xFF3B3126)),
   (name: 'Light', bg: Color(0xFFFAF9F6), text: Color(0xFF1C1C1E)),
   (name: 'OLED', bg: Color(0xFF000000), text: Color(0xFFD1D1D6)),
-];
-const List<({String name, String family})> _readerFonts = [
-  (name: 'Lora', family: 'Lora'),
-  (name: 'Literata', family: 'Literata'),
-  (name: 'Source Serif', family: 'SourceSerif4'),
-  (name: 'Merriweather', family: 'Merriweather'),
-  (name: 'Crimson Pro', family: 'CrimsonPro'),
 ];
 
 enum _ReaderMenu { subscribe, share, download, saveImage }
@@ -122,7 +117,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   bool _capturing = false; // true only while a comic page is being saved
   double _scrollProgress = 0.0;
   double _fontSize = 17.5;
-  int _fontIndex = 0;
   double _lineHeight = 1.8;
   int _themeIndex = 0;
   bool _isFollowing = false;
@@ -131,6 +125,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   bool _finishSent = false;
   bool _streakCounted = false; // one streak check per reader screen
   bool _restoring = false;
+  bool _userScrolled = false; // set by the comic reader's own drag
   bool _zoomed = false;
   int _activePointers = 0;
   late final AnimationController _flingController;
@@ -203,6 +198,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     if (_zoomed || _activePointers != 1 || !_scrollController.hasClients) {
       return;
     }
+    _userScrolled = true;
     final pos = _scrollController.position;
 
     // Measure finger speed for the momentum after release
@@ -303,10 +299,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
         14.0,
         26.0,
       );
-      _fontIndex = (prefs.getInt('reader_font') ?? 0).clamp(
-        0,
-        _readerFonts.length - 1,
-      );
       _lineHeight = (prefs.getDouble('reader_line_height') ?? 1.8).clamp(
         1.4,
         2.4,
@@ -318,30 +310,11 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('reader_theme', _themeIndex);
     await prefs.setDouble('reader_font_size', _fontSize);
-    await prefs.setInt('reader_font', _fontIndex);
     await prefs.setDouble('reader_line_height', _lineHeight);
   }
 
-  final List<ReaderComment> _sampleComments = [
-    ReaderComment(
-      id: 'c1',
-      user: 'Arjun.K',
-      postedAt: DateTime.now().subtract(const Duration(hours: 2)),
-      text: 'That ending twist gave me chills!',
-      percent: 35,
-      likes: 4,
-      replies: [
-        ReaderComment(
-          id: 'c1r1',
-          user: 'Mira',
-          postedAt: DateTime.now().subtract(const Duration(hours: 1)),
-          text: 'Same, I did not see it coming.',
-          replyTo: 'Arjun.K',
-          likes: 1,
-        ),
-      ],
-    ),
-  ];
+  // Comments come from the server later. None are shown until then.
+  final List<ReaderComment> _sampleComments = [];
 
   List<String> get _comicPages => _content.pages;
 
@@ -366,6 +339,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     _language = widget.language ?? languageRepository.selectedFor(widget.story);
     _content = contentFor(widget.story, _language, widget.chapterNumber);
     WidgetsBinding.instance.addObserver(this);
+    readerFontRepository.addListener(_onFontChanged);
     _loadPrefs();
     WakelockPlus.enable();
     _scrollController.addListener(_updateProgress);
@@ -386,6 +360,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    readerFontRepository.removeListener(_onFontChanged);
     WakelockPlus.disable();
     _saveResumePoint();
     _scrollController.removeListener(_updateProgress);
@@ -399,6 +374,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       overlays: SystemUiOverlay.values,
     );
     super.dispose();
+  }
+
+  void _onFontChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -435,10 +414,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       return;
     }
 
-    if (_scrollController.position.userScrollDirection ==
-        ScrollDirection.idle) {
-      return;
-    }
+    final userScrolling =
+        _userScrolled ||
+        _scrollController.position.userScrollDirection != ScrollDirection.idle;
+    if (!userScrolling) return;
 
     // Only count the chapter once the reader has scrolled
     if (_scrollController.offset <= 0) return;
@@ -793,17 +772,18 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (var i = 0; i < _readerFonts.length; i++)
+                    for (final font in AppTextStyles.readerFontsFor(_language))
                       ChoiceChip(
                         label: Text(
-                          _readerFonts[i].name,
-                          style: TextStyle(fontFamily: _readerFonts[i].family),
+                          font.label,
+                          style: TextStyle(fontFamily: font.family),
                         ),
-                        selected: _fontIndex == i,
+                        selected:
+                            readerFontRepository.familyFor(_language) ==
+                            font.family,
                         selectedColor: accent.withValues(alpha: 0.3),
                         onSelected: (_) {
-                          setState(() => _fontIndex = i);
-                          _savePrefs();
+                          readerFontRepository.choose(_language, font.family);
                           setSheetState(() {});
                         },
                       ),
@@ -891,7 +871,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          widget.story.title,
+                          widget.story.titleFor(_language),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -1175,8 +1155,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
               Text(
                 _content.paragraphs.join('\n\n'),
                 style: TextStyle(
-                  fontFamily: _readerFonts[_fontIndex].family,
-                  fontFamilyFallback: const ['NotoSerifTamil'],
+                  fontFamily: readerFontRepository.familyFor(_language),
                   fontSize: _fontSize,
                   height: _lineHeight,
                   color: _ink,

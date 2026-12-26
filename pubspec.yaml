@@ -200,6 +200,204 @@ flutter:
           weight: 600
         - asset: assets\fonts\noto serif tamil\NotoSerifTamil-Bold.ttf
           weight: 700
+
+    - family: Noto Naskh Arabic
+      fonts:
+        - asset: assets\fonts\Noto_Naskh_Arabic\NotoNaskhArabic-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Naskh_Arabic\NotoNaskhArabic-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Naskh_Arabic\NotoNaskhArabic-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Naskh_Arabic\NotoNaskhArabic-Bold.ttf
+          weight: 700
+
+    - family: Noto Sans Arabic
+      fonts:
+        - asset: assets\fonts\Noto_Sans_Arabic\NotoSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_Arabic\NotoSansArabic-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_Arabic\NotoSansArabic-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_Arabic\NotoSansArabic-Bold.ttf
+          weight: 700 
+
+    - family: Noto Sans Bengali
+      fonts:
+        - asset: assets\fonts\Noto_Sans_Bengali\NotoSansBengali-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_Bengali\NotoSansBengali-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_Bengali\NotoSansBengali-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_Bengali\NotoSansBengali-Bold.ttf
+          weight: 700
+
+    - family: Noto Sans Devanagari
+      fonts:
+        - asset: assets\fonts\Noto_Sans_Devanagari\NotoSansDevanagari-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_Devanagari\NotoSansDevanagari-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_Devanagari\NotoSansDevanagari-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_Devanagari\NotoSansDevanagari-Bold.ttf
+          weight: 700
+
+    - family: Noto Sans JP
+      fonts:
+        - asset: assets\fonts\Noto_Sans_JP\NotoSansJP-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_JP\NotoSansJP-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_JP\NotoSansJP-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_JP\NotoSansJP-Bold.ttf
+          weight: 700
+
+    - family: Noto Sans Kannada
+      fonts:
+        - asset: assets\fonts\Noto_Sans_Kannada\NotoSansKannada-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_Kannada\NotoSansKannada-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_Kannada\NotoSansKannada-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_Kannada\NotoSansKannada-Bold.ttf
+          weight: 700
+
+    - family: Noto Sans KR
+      fonts:
+        - asset: assets\fonts\Noto_Sans_KR\NotoSansKR-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_KR\NotoSansKR-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_KR\NotoSansKR-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_KR\NotoSansKR-Bold.ttf
+          weight: 700
+
+    - family: Noto Sans Malayalam
+      fonts:
+        - asset: assets\fonts\Noto_Sans_Malayalam\NotoSansMalayalam-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_Malayalam\NotoSansMalayalam-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_Malayalam\NotoSansMalayalam-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_Malayalam\NotoSansMalayalam-Bold.ttf
+          weight: 700
+
+    - family: Noto Sans SC
+      fonts:
+        - asset: assets\fonts\Noto_Sans_SC\NotoSansSC-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_SC\NotoSansSC-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_SC\NotoSansSC-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_SC\NotoSansSC-Bold.ttf
+          weight: 700
+
+    - family: Noto Sans Telugu
+      fonts:
+        - asset: assets\fonts\Noto_Sans_Telugu\NotoSansTelugu-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Sans_Telugu\NotoSansTelugu-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Sans_Telugu\NotoSansTelugu-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Sans_Telugu\NotoSansTelugu-Bold.ttf
+          weight: 700
+
+    - family: Noto Serif Bengali
+      fonts:
+        - asset: assets\fonts\Noto_Serif_Bengali\NotoSerifBengali-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Serif_Bengali\NotoSerifBengali-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Serif_Bengali\NotoSerifBengali-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Serif_Bengali\NotoSerifBengali-Bold.ttf
+          weight: 700
+
+    - family: Noto Serif Devanagiri
+      fonts:
+        - asset: assets\fonts\Noto_Serif_Devanagari\NotoSerifDevanagari-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Serif_Devanagari\NotoSerifDevanagari-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Serif_Devanagari\NotoSerifDevanagari-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Serif_Devanagari\NotoSerifDevanagari-Bold.ttf
+          weight: 700
+
+    - family: Noto Serif JP
+      fonts:
+        - asset: assets\fonts\Noto_Serif_JP\NotoSerifJP-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Serif_JP\NotoSerifJP-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Serif_JP\NotoSerifJP-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Serif_JP\NotoSerifJP-Bold.ttf
+          weight: 700
+
+    - family: Noto Serif Kannada
+      fonts:
+        - asset: assets\fonts\Noto_Serif_Kannada\NotoSerifKannada-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Serif_Kannada\NotoSerifKannada-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Serif_Kannada\NotoSerifKannada-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Serif_Kannada\NotoSerifKannada-Bold.ttf
+          weight: 700
+
+    - family: Noto Serif KR
+      fonts:
+        - asset: assets\fonts\Noto_Serif_KR\NotoSerifKR-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Serif_KR\NotoSerifKR-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Serif_KR\NotoSerifKR-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Serif_KR\NotoSerifKR-Bold.ttf
+          weight: 700
+
+    - family: Noto Serif Malayalam
+      fonts:
+        - asset: assets\fonts\Noto_Serif_Malayalam\NotoSerifMalayalam-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Serif_Malayalam\NotoSerifMalayalam-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Serif_Malayalam\NotoSerifMalayalam-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Serif_Malayalam\NotoSerifMalayalam-Bold.ttf
+          weight: 700
+
+    - family: Noto Serif SC
+      fonts:
+        - asset: assets\fonts\Noto_Serif_SC\NotoSerifSC-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Serif_SC\NotoSerifSC-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Serif_SC\NotoSerifSC-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Serif_SC\NotoSerifSC-Bold.ttf
+          weight: 700
+
+    - family: Noto Serif Telugu
+      fonts:
+        - asset: assets\fonts\Noto_Serif_Telugu\NotoSerifTelugu-Regular.ttf
+          weight: 400
+        - asset: assets\fonts\Noto_Serif_Telugu\NotoSerifTelugu-Medium.ttf
+          weight: 500
+        - asset: assets\fonts\Noto_Serif_Telugu\NotoSerifTelugu-SemiBold.ttf
+          weight: 600
+        - asset: assets\fonts\Noto_Serif_Telugu\NotoSerifTelugu-Bold.ttf
+          weight: 700
     
   # To add assets to your application, add an assets section, like this:
   # assets:

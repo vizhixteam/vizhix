@@ -128,6 +128,7 @@ class _AllCategoryScreenState extends State<AllCategoryScreen> {
                       return StoryListTile(
                         story: topic,
                         showType: _selectedBookType == 'All',
+                        showLanguages: true,
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(

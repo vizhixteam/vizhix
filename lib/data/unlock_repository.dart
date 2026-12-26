@@ -31,10 +31,7 @@ class UnlockRepository extends ChangeNotifier {
 
   /// When an ongoing episode becomes free by waiting, in this language.
   DateTime freeAt(Story story, String language, int episode) {
-    final waitDays = ongoingWaitStepDays * (episode - freeEpisodesAll);
-    return story
-        .releaseDate(episode, language: language)
-        .add(Duration(days: waitDays));
+    return story.releaseDate(episode, language: language);
   }
 
   bool isFree(Story story, String language, int episode) {

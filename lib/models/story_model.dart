@@ -22,6 +22,9 @@ class Story {
   /// Dummy data for now; the server fills this in later.
   final Map<String, List<Episode>> episodesByLanguage;
 
+  /// Creator's titles in other languages, e.g. {'Tamil': 'சிவா'}.
+  final Map<String, String> secondaryTitles;
+
   const Story({
     required this.id,
     required this.title,
@@ -40,6 +43,7 @@ class Story {
     this.createdAt,
     this.isOngoing = false,
     this.adsEnabled = true,
+    this.secondaryTitles = const {},
   });
 
   /// Languages this series was uploaded in.
@@ -48,6 +52,14 @@ class Story {
   String get defaultLanguage => languages.isEmpty ? 'English' : languages.first;
 
   bool get hasMultipleLanguages => languages.length > 1;
+
+  /// Up to two language names, then "+ n" for the rest: "English, Tamil +2".
+  String languageLine() {
+    if (!hasMultipleLanguages) return '';
+    final names = languages.take(2).join(', ');
+    final rest = languages.length - 2;
+    return rest > 0 ? '$names +$rest' : names;
+  }
 
   List<Episode> episodesFor(String language) =>
       episodesByLanguage[language] ?? const [];
@@ -62,6 +74,10 @@ class Story {
     final list = episodesFor(language);
     return number >= 1 && number <= list.length ? list[number - 1] : null;
   }
+
+  /// The title to show for a language: its secondary title if the creator
+  /// gave one, otherwise the primary title.
+  String titleFor(String language) => secondaryTitles[language] ?? title;
 
   /// When an episode was published. Falls back to the series creation date.
   DateTime releaseDate(int chapter, {String? language}) =>
@@ -638,6 +654,7 @@ final List<Story> dummyComics = [
     weeklySearches: 3560,
     totalGifts: 640,
     likes: 1880,
+    secondaryTitles: {'Tamil': 'சிவா'},
     episodesByLanguage: seedEpisodes('shiva', DateTime(2026, 11, 12), {
       'English': 10,
       'Tamil': 6,

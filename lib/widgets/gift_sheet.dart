@@ -100,36 +100,6 @@ Future<void> showGiftSheet(BuildContext context, Story story) {
                   },
                   child: Text('1 Gift · $coinsPerGift coins'),
                 ),
-                const SizedBox(height: 20),
-
-                // Get Gifts or coins with real money
-                const Text(
-                  'Buy with money',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () {
-                        // Later: Play Billing purchase of the 5-Gift product.
-                        w.addGifts(5);
-                        _snack(context, 'Added 5 Gifts (test)');
-                      },
-                      child: const Text('5 Gifts · ₹50'),
-                    ),
-                    OutlinedButton(
-                      onPressed: () {
-                        // Later: Play Billing purchase of the 100-coin product.
-                        w.addCoins(100);
-                        _snack(context, 'Added 100 coins (test)');
-                      },
-                      child: const Text('100 coins · ₹100'),
-                    ),
-                  ],
-                ),
               ],
             ),
           ),

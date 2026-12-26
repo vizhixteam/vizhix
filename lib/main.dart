@@ -8,6 +8,8 @@ import 'theme/app_theme.dart';
 import 'data/streak_repository.dart';
 import 'data/language_repository.dart';
 import 'data/story_repository.dart';
+import 'data/language_progress_repository.dart';
+import 'data/reader_font_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +23,13 @@ Future<void> main() async {
   await libraryRepository.load();
   await streakRepository.load();
   await languageRepository.load(storyRepository.all());
+  await libraryRepository.load();
+  await streakRepository.load();
+  await languageRepository.load(storyRepository.all());
+  await languageProgressRepository.load();
+  await readerFontRepository.load(
+    storyRepository.all().expand((s) => s.languages).toSet(),
+  );
 
   runApp(const MyApp()); // use your app's root widget name
 }

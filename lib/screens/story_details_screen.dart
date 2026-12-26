@@ -420,7 +420,9 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                story.title,
+                                story.titleFor(
+                                  languageRepository.selectedFor(story),
+                                ),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(

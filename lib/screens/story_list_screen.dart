@@ -50,6 +50,7 @@ class StoryListScreen extends StatelessWidget {
                 return StoryListTile(
                   story: s,
                   showType: showType,
+                  showLanguages: true,
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(

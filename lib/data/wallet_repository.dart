@@ -5,7 +5,7 @@ import '../models/story_model.dart';
 const int coinsPerGift = 10; // 10 coins = 1 Gift = ₹10
 
 class WalletRepository extends ChangeNotifier {
-  int _coins = 100; // fake starting balance for testing
+  int _coins = 0; // fake starting balance for testing
   int _gifts = 0;
   final Map<String, int> _giftsSentByStory = {};
 

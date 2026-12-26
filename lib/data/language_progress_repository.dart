@@ -125,11 +125,19 @@ class LanguageProgressRepository extends ChangeNotifier {
     _save();
   }
 
-  /// The reader finished a chapter. Chapters count as done in order.
+  /// The reader finished a chapter. Finishing the last chapter of a language
+  /// counts the whole language as finished.
   void recordFinished(Story story, String language, int chapter) {
     final p = _ensure(story.id, language);
+    final total = story.chaptersFor(language);
+
     if (chapter > p.lastChapter) p.lastChapter = chapter;
-    if (chapter > p.finishedChapters) p.finishedChapters = chapter;
+    if (chapter >= total) {
+      p.finishedChapters = total;
+    } else if (chapter > p.finishedChapters) {
+      p.finishedChapters = chapter;
+    }
+
     p.lastReadAt = DateTime.now();
     _notify();
     _save();
@@ -166,12 +174,20 @@ class LanguageProgressRepository extends ChangeNotifier {
     return p != null && total > 0 && p.finishedChapters >= total;
   }
 
-  /// The first started language that isn't finished yet, or null.
+  /// The unfinished language the reader opened most recently, or null.
   String? unfinishedLanguage(Story story) {
+    String? best;
+    DateTime? bestAt;
     for (final lang in startedLanguages(story.id)) {
-      if (!isLanguageFinished(story, lang)) return lang;
+      if (isLanguageFinished(story, lang)) continue;
+      final at = progressFor(story.id, lang)?.lastReadAt;
+      final isNewer = bestAt == null || (at != null && at.isAfter(bestAt));
+      if (best == null || (at != null && isNewer)) {
+        best = lang;
+        bestAt = at;
+      }
     }
-    return null;
+    return best;
   }
 
   /// The unfinished language, the chapter to continue from, and where in it.
@@ -196,12 +212,11 @@ class LanguageProgressRepository extends ChangeNotifier {
   /// Reading: at least one started language is still unfinished.
   bool isReading(Story story) => unfinishedLanguage(story) != null;
 
-  /// Completed: the reader has started something, and every started
-  /// language is finished. Languages never opened don't count.
+  /// Completed: the reader has finished at least one language of this series.
+  /// Completed: the reader has finished at least one language of this series.
   bool isCompleted(Story story) {
-    final langs = startedLanguages(story.id);
-    return langs.isNotEmpty &&
-        langs.every((lang) => isLanguageFinished(story, lang));
+    return startedLanguages(story.id)
+        .any((lang) => isLanguageFinished(story, lang));
   }
 }
 

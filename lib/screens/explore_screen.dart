@@ -174,6 +174,7 @@ class ExploreScreenState extends State<ExploreScreen> {
     final q = _query.toLowerCase();
     final matches = _stories.where((s) {
       return s.title.toLowerCase().contains(q) ||
+          s.secondaryTitles.values.any((t) => t.toLowerCase().contains(q)) ||
           s.genre.any((g) => g.toLowerCase().contains(q)) ||
           s.subgenre.any((g) => g.toLowerCase().contains(q)) ||
           s.creatorName.toLowerCase().contains(q);
@@ -382,6 +383,7 @@ class ExploreScreenState extends State<ExploreScreen> {
         for (final s in trending) ...[
           StoryListTile(
             story: s,
+            showLanguages: true,
             showType: _typeIndex == 0,
             onTap: () => _openStory(s),
           ),
@@ -438,6 +440,7 @@ class ExploreScreenState extends State<ExploreScreen> {
           for (final s in _trending) ...[
             StoryListTile(
               story: s,
+              showLanguages: true,
               showType: _typeIndex == 0,
               onTap: () => _openStory(s),
             ),
@@ -463,6 +466,7 @@ class ExploreScreenState extends State<ExploreScreen> {
       ),
       itemBuilder: (context, i) => StoryListTile(
         story: results[i],
+        showLanguages: true,
         showType: _typeIndex == 0,
         onTap: () => _openStory(results[i]),
       ),

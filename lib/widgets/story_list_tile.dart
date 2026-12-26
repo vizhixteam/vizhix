@@ -29,6 +29,7 @@ class StoryListTile extends StatelessWidget {
   final bool showType;
   final int? rank; // shown on the left when set (rankings only)
   final int? views; // overrides totalReads, e.g. weekly reads for Trending
+  final bool showLanguages;
 
   const StoryListTile({
     super.key,
@@ -37,6 +38,7 @@ class StoryListTile extends StatelessWidget {
     this.showType = false,
     this.rank,
     this.views,
+    this.showLanguages = false,
   });
 
   @override
@@ -105,6 +107,15 @@ class StoryListTile extends StatelessWidget {
                       color: AppColors.secondaryText,
                     ),
                   ),
+                  if (showLanguages && story.hasMultipleLanguages) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      story.languageLine(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+                    ),
+                  ],
                   const SizedBox(height: 2),
                   Text(
                     '${formatCount(views ?? story.totalReads)} views',

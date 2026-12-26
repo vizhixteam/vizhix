@@ -24,6 +24,7 @@ import 'story_details_screen.dart';
 import 'story_list_screen.dart';
 import 'story_reader_screen.dart';
 import 'store_screen.dart';
+import '../widgets/read_button.dart';
 
 /// Newest series first, by creation date.
 int _newestFirst(Story a, Story b) =>
@@ -112,7 +113,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // 4. Newly Released: series created in the last 10 days.
     //    The row shows only these. See all shows every series, newest first.
-    final cutoff = DateTime.now().subtract(const Duration(days: 10));
+    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    // Latest Episodes: the newest published episodes, one per series.
+    // Used when no series is newly released.
+    final recentlyUpdated = [...typeFilteredStories]
+      ..sort((a, b) => _latestEpisodeDate(b).compareTo(_latestEpisodeDate(a)));
     final allNewlyReleased = [...typeFilteredStories]..sort(_newestFirst);
     final newlyReleasedStories = allNewlyReleased
         .where((s) => (s.createdAt ?? DateTime(2000)).isAfter(cutoff))
@@ -168,113 +173,89 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: ListView(
-        cacheExtent: 1000,
-        children: [
-          // Continue Reading
-          if (_continueReading.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.only(
-                left: 16,
-                top: 9.6,
-                right: 16,
-                bottom: 10.4,
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _refresh,
+        child: ListView(
+          cacheExtent: 1000,
+          children: [
+            // Continue Reading
+            if (_continueReading.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.only(
+                  left: 16,
+                  top: 9.6,
+                  right: 16,
+                  bottom: 10.4,
+                ),
+                child: Text(
+                  'Continue Reading',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
               ),
-              child: Text(
-                'Continue Reading',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              SizedBox(
+                height: 140,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _continueReading.length,
+                  itemBuilder: (context, index) =>
+                      _buildContinueReadingCard(_continueReading[index]),
+                ),
               ),
-            ),
+            ] else ...[
+              const SizedBox(height: 8),
+            ],
+
+            // Top Filter Pills: All | Novels | Comics
             SizedBox(
-              height: 140,
+              height: 36,
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
-                itemCount: _continueReading.length,
-                itemBuilder: (context, index) =>
-                    _buildContinueReadingCard(_continueReading[index]),
+                padding: const EdgeInsets.only(left: 16, right: 8),
+                itemCount: _bookTypes.length,
+                itemBuilder: (context, index) {
+                  final type = _bookTypes[index];
+                  return _booksButton(type, _selectedBookType == type);
+                },
               ),
             ),
-          ] else ...[
-            const SizedBox(height: 8),
-          ],
 
-          // Top Filter Pills: All | Novels | Comics
-          SizedBox(
-            height: 36,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 16, right: 8),
-              itemCount: _bookTypes.length,
-              itemBuilder: (context, index) {
-                final type = _bookTypes[index];
-                return _booksButton(type, _selectedBookType == type);
-              },
-            ),
-          ),
-
-          // Trending (ranking screen)
-          _buildSectionHeader(
-            'Trending',
-            onSeeAllTap: () =>
-                _openRanking('Trending', trendingStories, byWeeklyReads: true),
-          ),
-          _buildStoryRow(stories: trendingStories),
-
-          // Popular (ranking screen)
-          _buildSectionHeader(
-            'Popular',
-            onSeeAllTap: () => _openRanking('Popular', popularStories),
-          ),
-          _buildStoryRow(stories: popularStories),
-
-          // Newly Released: hidden when no series is from the last 10 days
-          if (newlyReleasedStories.isNotEmpty) ...[
+            // Trending (ranking screen)
             _buildSectionHeader(
-              'Newly Released',
-              onSeeAllTap: () => _openList('Newly Released', allNewlyReleased),
+              'Trending',
+              onSeeAllTap: () => _openRanking(
+                'Trending',
+                trendingStories,
+                byWeeklyReads: true,
+              ),
             ),
-            _buildStoryRow(stories: newlyReleasedStories),
-          ],
+            _buildStoryRow(stories: trendingStories),
 
-          // Banner Ad 1
-          KeepAliveBannerAd(
-            adChild: NovicsBannerAd(
-              adUnitId: AdIds.homeBanner,
-              fixedSize: AdSize.banner,
+            // Popular (ranking screen)
+            _buildSectionHeader(
+              'Popular',
+              onSeeAllTap: () => _openRanking('Popular', popularStories),
             ),
-          ),
+            _buildStoryRow(stories: popularStories),
 
-          // Categories: genre pills and a 3x3 preview
-          _buildSectionHeader(
-            'Categories',
-            onSeeAllTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => AllCategoryScreen(
-                    initialCategory: _selectedCategory,
-                    initialBookType: _selectedBookType,
-                  ),
-                ),
-              );
-            },
-          ),
-          SizedBox(
-            height: 52,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 16, bottom: 16, right: 8),
-              itemCount: categories.length,
-              itemBuilder: (context, index) {
-                final category = categories[index];
-                return _categoryButton(category, _selectedCategory == category);
-              },
-            ),
-          ),
-          _buildStoryGrid(stories: categoryFilteredStories, maxItems: 9),
+            // Newly Released: hidden when no series is from the last 10 days
+            if (newlyReleasedStories.isNotEmpty) ...[
+              _buildSectionHeader(
+                'Newly Released',
+                onSeeAllTap: () =>
+                    _openList('Newly Released', newlyReleasedStories),
+              ),
+              _buildStoryRow(stories: newlyReleasedStories),
+            ] else if (recentlyUpdated.isNotEmpty) ...[
+              _buildSectionHeader(
+                'Recently Updated',
+                onSeeAllTap: () =>
+                    _openList('Recently Updated', recentlyUpdated),
+              ),
+              _buildStoryRow(stories: recentlyUpdated),
+            ],
 
-          // Banner Ad 2
-          if (categoryFilteredStories.length > 6)
+            // Banner Ad 1
             KeepAliveBannerAd(
               adChild: NovicsBannerAd(
                 adUnitId: AdIds.homeBanner,
@@ -282,16 +263,67 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-          // You May Also Like (hidden when there is nothing to show)
-          if (youMayAlsoLike.isNotEmpty) ...[
-            _buildSectionHeader('You May Also Like'),
-            _buildStoryGrid(stories: youMayAlsoLike),
-          ],
+            // Categories: genre pills and a 3x3 preview
+            _buildSectionHeader(
+              'Categories',
+              onSeeAllTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AllCategoryScreen(
+                      initialCategory: _selectedCategory,
+                      initialBookType: _selectedBookType,
+                    ),
+                  ),
+                );
+              },
+            ),
+            SizedBox(
+              height: 52,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(left: 16, bottom: 16, right: 8),
+                itemCount: categories.length,
+                itemBuilder: (context, index) {
+                  final category = categories[index];
+                  return _categoryButton(
+                    category,
+                    _selectedCategory == category,
+                  );
+                },
+              ),
+            ),
+            _buildStoryGrid(stories: categoryFilteredStories, maxItems: 9),
 
-          const SizedBox(height: 24),
-        ],
+            // Banner Ad 2
+            if (categoryFilteredStories.length > 6)
+              KeepAliveBannerAd(
+                adChild: NovicsBannerAd(
+                  adUnitId: AdIds.homeBanner,
+                  fixedSize: AdSize.banner,
+                ),
+              ),
+
+            // You May Also Like (hidden when there is nothing to show)
+            if (youMayAlsoLike.isNotEmpty) ...[
+              _buildSectionHeader('You May Also Like'),
+              _buildStoryGrid(stories: youMayAlsoLike),
+            ],
+
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _refresh() async {
+    // Later: reload stories, rankings and progress from the server here.
+    await Future.wait([
+      languageProgressRepository.load(),
+      libraryRepository.load(),
+    ]);
+    if (mounted) setState(() {});
   }
 
   void _openList(String title, List<Story> stories) {
@@ -362,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      story.title,
+                      story.titleFor(spot.language),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -406,22 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              GestureDetector(
-                onTap: () => _openReader(story, spot),
-                child: Container(
-                  width: 35,
-                  height: 35,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.play_arrow_rounded,
-                    color: Colors.white,
-                    size: 24,
-                  ),
-                ),
-              ),
+              ReadButton(onTap: () => _openReader(story, spot)),
             ],
           ),
         ),
@@ -617,6 +634,15 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: _buildChipContainer(title, selected),
     );
+  }
+
+  /// The date of a series' most recent episode.
+  DateTime _latestEpisodeDate(Story s) {
+    final lang = s.defaultLanguage;
+    final count = s.chaptersFor(lang);
+    return count == 0
+        ? (s.createdAt ?? DateTime(2000))
+        : s.releaseDate(count, language: lang);
   }
 
   Widget _booksButton(String title, bool selected) {

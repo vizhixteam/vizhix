@@ -1,8 +1,14 @@
-
 import 'package:flutter/material.dart';
+
 import 'app_colors.dart';
 
-/// Typography system for Vizhix.
+class ReaderFont {
+  final String label; // shown in the picker
+  final String family; // must match a font family in pubspec.yaml
+  const ReaderFont(this.label, this.family);
+}
+
+/// Typography system for Novics.
 ///
 /// Sora       - Branding and headings
 /// Manrope    - Book titles and creator names
@@ -16,7 +22,6 @@ import 'app_colors.dart';
 /// Noto Serif Tamil - Tamil novels
 
 abstract final class AppTextStyles {
-
   // --------------------------------------------------
   // FONT FAMILY NAMES
   // --------------------------------------------------
@@ -27,13 +32,30 @@ abstract final class AppTextStyles {
 
   static const _lora = 'Lora';
   static const _literata = 'Literata';
-  static const _sourceSerif = 'SourceSerif4';
+  static const _sourceSerif = 'Source Serif 4';
   static const _merriweather = 'Merriweather';
-  static const _crimsonPro = 'CrimsonPro';
+  static const _crimsonPro = 'Crimson Pro';
 
-  static const _notoSansTamil = 'NotoSansTamil';
-  static const _notoSerifTamil = 'NotoSerifTamil';
-
+  static const _notoSansTamil = 'Noto Sans Tamil';
+  static const _notoSerifTamil = 'Noto Serif Tamil';
+  static const _notoSansDevanagari = 'Noto Sans Devanagari';
+  static const _notoSerifDevanagari = 'Noto Serif Devanagari';
+  static const _notoSansBengali = 'Noto Sans Bengali';
+  static const _notoSerifBengali = 'Noto Serif Bengali';
+  static const _notoSansTelugu = 'Noto Sans Telugu';
+  static const _notoSerifTelugu = 'Noto Serif Telugu';
+  static const _notoSansKannada = 'Noto Sans Kannada';
+  static const _notoSerifKannada = 'Noto Serif Kannada';
+  static const _notoSansMalayalam = 'Noto Sans Malayalam';
+  static const _notoSerifMalayalam = 'Noto Serif Malayalam';
+  static const _notoSansArabic = 'Noto Sans Arabic';
+  static const _notoNaskhArabic = 'Noto Naskh Arabic';
+  static const _notoSansJP = 'Noto Sans JP';
+  static const _notoSerifJP = 'Noto Serif JP';
+  static const _notoSansKR = 'Noto Sans KR';
+  static const _notoSerifKR = 'Noto Serif KR';
+  static const _notoSansSC = 'Noto Sans SC';
+  static const _notoSerifSC = 'Noto Serif SC';
 
   // --------------------------------------------------
   // BRANDING AND HEADINGS - SORA
@@ -67,7 +89,6 @@ abstract final class AppTextStyles {
     color: AppColors.primaryText,
   );
 
-
   // --------------------------------------------------
   // BOOK TITLES AND CREATOR NAMES - MANROPE
   // --------------------------------------------------
@@ -99,7 +120,6 @@ abstract final class AppTextStyles {
     fontSize: 13,
     color: AppColors.secondaryText,
   );
-
 
   // --------------------------------------------------
   // GENERAL APP UI - INTER
@@ -171,7 +191,6 @@ abstract final class AppTextStyles {
     color: AppColors.error,
   );
 
-
   // --------------------------------------------------
   // NOVEL READER - ENGLISH
   // --------------------------------------------------
@@ -238,7 +257,6 @@ abstract final class AppTextStyles {
     color: AppColors.novelText,
   );
 
-
   // --------------------------------------------------
   // TAMIL LANGUAGE - UI
   // --------------------------------------------------
@@ -257,7 +275,6 @@ abstract final class AppTextStyles {
     fontSize: 22,
     color: AppColors.primaryText,
   );
-
 
   // --------------------------------------------------
   // TAMIL NOVEL READER
@@ -278,4 +295,61 @@ abstract final class AppTextStyles {
     height: 1.9,
     color: AppColors.novelText,
   );
+
+  // --------------------------------------------------
+  // READER FONT CHOICES (two per language)
+  // --------------------------------------------------
+
+  static const Map<String, List<ReaderFont>> readerFonts = {
+    'Tamil': [
+      ReaderFont('Noto Sans Tamil', _notoSansTamil),
+      ReaderFont('Noto Serif Tamil', _notoSerifTamil),
+    ],
+    'Hindi': [
+      ReaderFont('Noto Sans Devanagari', _notoSansDevanagari),
+      ReaderFont('Noto Serif Devanagari', _notoSerifDevanagari),
+    ],
+    'Bengali': [
+      ReaderFont('Noto Sans Bengali', _notoSansBengali),
+      ReaderFont('Noto Serif Bengali', _notoSerifBengali),
+    ],
+    'Telugu': [
+      ReaderFont('Noto Sans Telugu', _notoSansTelugu),
+      ReaderFont('Noto Serif Telugu', _notoSerifTelugu),
+    ],
+    'Kannada': [
+      ReaderFont('Noto Sans Kannada', _notoSansKannada),
+      ReaderFont('Noto Serif Kannada', _notoSerifKannada),
+    ],
+    'Malayalam': [
+      ReaderFont('Noto Sans Malayalam', _notoSansMalayalam),
+      ReaderFont('Noto Serif Malayalam', _notoSerifMalayalam),
+    ],
+    'Arabic': [
+      ReaderFont('Noto Sans Arabic', _notoSansArabic),
+      ReaderFont('Noto Naskh Arabic', _notoNaskhArabic),
+    ],
+    'Japanese': [
+      ReaderFont('Noto Sans JP', _notoSansJP),
+      ReaderFont('Noto Serif JP', _notoSerifJP),
+    ],
+    'Korean': [
+      ReaderFont('Noto Sans KR', _notoSansKR),
+      ReaderFont('Noto Serif KR', _notoSerifKR),
+    ],
+    'Chinese': [
+      ReaderFont('Noto Sans SC', _notoSansSC),
+      ReaderFont('Noto Serif SC', _notoSerifSC),
+    ],
+  };
+
+  // Latin and Cyrillic languages use these
+  static const List<ReaderFont> latinReaderFonts = [
+    ReaderFont('Lora', _lora),
+    ReaderFont('Literata', _literata),
+    ReaderFont('Merriweather', _merriweather),
+  ];
+
+  static List<ReaderFont> readerFontsFor(String language) =>
+      readerFonts[language] ?? latinReaderFonts;
 }
