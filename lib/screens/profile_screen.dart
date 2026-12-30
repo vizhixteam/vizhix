@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/subscription_repository.dart';
-import '../data/unlock_repository.dart';
 import '../data/wallet_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -12,12 +12,29 @@ import '../utils/snack.dart';
 import 'notifications_screen.dart';
 import 'store_screen.dart';
 import '../data/streak_repository.dart';
+import '../data/auth_service.dart';
+import '../data/profile_service.dart';
+import '../utils/require_sign_in.dart';
+import 'profile_setup_screen.dart';
+import '../widgets/creator_verified_tick.dart';
+import '../data/follow_repository.dart';
 
 const String _appVersion = '1.0.0';
 const String _creatorStudioUrl = 'https://novicscreatorstudio.com';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  @override
+  void initState() {
+    super.initState();
+    followRepository.refreshMyFollowingCount();
+  }
 
   void _open(BuildContext context, Widget screen) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
@@ -39,86 +56,104 @@ class ProfileScreen extends StatelessWidget {
         listenable: Listenable.merge([
           walletRepository,
           subscriptionRepository,
-          unlockRepository,
+          followRepository,
           streakRepository,
         ]),
         builder: (context, _) {
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _guestCard(context),
-              const SizedBox(height: 16),
-              _streakCard(),
-              const SizedBox(height: 16),
-              _statsRow(),
-              const SizedBox(height: 24),
+          return RefreshIndicator(
+            onRefresh: () => followRepository.refreshMyFollowingCount(),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _accountCard(context),
+                const SizedBox(height: 16),
+                _streakCard(),
+                const SizedBox(height: 16),
+                _statsRow(),
+                const SizedBox(height: 24),
 
-              _sectionTitle('My account'),
-              _menuGroup([
-                _MenuItem(
-                  icon: Icons.storefront_outlined,
-                  label: 'Store',
-                  onTap: () => _open(context, const StoreScreen()),
-                ),
-                _MenuItem(
-                  icon: Icons.receipt_long_outlined,
-                  label: 'Purchase history',
-                  onTap: () => _comingSoon(context, 'Purchase history'),
-                ),
-                _MenuItem(
-                  icon: Icons.notifications_none_rounded,
-                  label: 'Notifications',
-                  onTap: () => _open(context, const NotificationsScreen()),
-                ),
-              ]),
+                _sectionTitle('My account'),
+                _menuGroup([
+                  _MenuItem(
+                    icon: Icons.storefront_outlined,
+                    label: 'Store',
+                    onTap: () => _open(context, const StoreScreen()),
+                  ),
+                  _MenuItem(
+                    icon: Icons.receipt_long_outlined,
+                    label: 'Purchase history',
+                    onTap: () => _comingSoon(context, 'Purchase history'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.notifications_none_rounded,
+                    label: 'Notifications',
+                    onTap: () => _open(context, const NotificationsScreen()),
+                  ),
+                ]),
 
-              const SizedBox(height: 24),
-              _sectionTitle('Help'),
-              _menuGroup([
-                _MenuItem(
-                  icon: Icons.help_outline_rounded,
-                  label: 'Help and feedback',
-                  onTap: () => _comingSoon(context, 'Help and feedback'),
-                ),
-                _MenuItem(
-                  icon: Icons.privacy_tip_outlined,
-                  label: 'Privacy policy',
-                  onTap: () => showAppSnack(
-                    context,
-                    'The privacy policy link is added before release',
+                const SizedBox(height: 24),
+                _sectionTitle('Help'),
+                _menuGroup([
+                  _MenuItem(
+                    icon: Icons.help_outline_rounded,
+                    label: 'Help and feedback',
+                    onTap: () => _comingSoon(context, 'Help and feedback'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.privacy_tip_outlined,
+                    label: 'Privacy policy',
+                    onTap: () => showAppSnack(
+                      context,
+                      'The privacy policy link is added before release',
+                    ),
+                  ),
+                  _MenuItem(
+                    icon: Icons.description_outlined,
+                    label: 'Terms of use',
+                    onTap: () => showAppSnack(
+                      context,
+                      'The terms link is added before release',
+                    ),
+                  ),
+                  _MenuItem(
+                    icon: Icons.star_outline_rounded,
+                    label: 'Rate Novics',
+                    onTap: () => showAppSnack(
+                      context,
+                      'Rating is available after the app is published',
+                    ),
+                  ),
+                ]),
+
+                const SizedBox(height: 24),
+                _sectionTitle('Creators'),
+                _creatorCard(context),
+                const SizedBox(height: 16),
+                if (AuthService().isSignedIn)
+                  Center(
+                    child: TextButton(
+                      onPressed: () async {
+                        await AuthService().signOut();
+                        if (context.mounted)
+                          showAppSnack(context, 'Signed out');
+                      },
+                      child: const Text(
+                        'Sign out',
+                        style: TextStyle(color: Colors.redAccent),
+                      ),
+                    ),
+                  ),
+
+                const SizedBox(height: 6),
+                Center(
+                  child: Text(
+                    'Novics version $_appVersion',
+                    style: TextStyle(fontSize: 12, color: AppColors.mutedText),
                   ),
                 ),
-                _MenuItem(
-                  icon: Icons.description_outlined,
-                  label: 'Terms of use',
-                  onTap: () => showAppSnack(
-                    context,
-                    'The terms link is added before release',
-                  ),
-                ),
-                _MenuItem(
-                  icon: Icons.star_outline_rounded,
-                  label: 'Rate Novics',
-                  onTap: () => showAppSnack(
-                    context,
-                    'Rating is available after the app is published',
-                  ),
-                ),
-              ]),
-
-              const SizedBox(height: 24),
-              _sectionTitle('Creators'),
-              _creatorCard(context),
-
-              const SizedBox(height: 24),
-              Center(
-                child: Text(
-                  'Novics version $_appVersion',
-                  style: TextStyle(fontSize: 12, color: AppColors.mutedText),
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
+                const SizedBox(height: 12),
+              ],
+            ),
           );
         },
       ),
@@ -200,7 +235,11 @@ class ProfileScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              SvgPicture.asset('assets/icons/streak.svg', width: 28, height: 28),
+              SvgPicture.asset(
+                'assets/icons/streak.svg',
+                width: 28,
+                height: 28,
+              ),
               const SizedBox(width: 8),
               Text(
                 '$streak',
@@ -283,6 +322,16 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  Widget _accountCard(BuildContext context) {
+    return StreamBuilder<AuthState>(
+      stream: AuthService().authChanges,
+      builder: (context, _) {
+        if (AuthService().isSignedIn) return const _SignedInCard();
+        return _guestCard(context);
+      },
+    );
+  }
+
   Widget _guestCard(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -324,8 +373,9 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           OutlinedButton(
-            onPressed: () =>
-                showAppSnack(context, 'Sign in is coming with accounts'),
+            onPressed: () {
+              requireSignIn(context);
+            },
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.primary,
               side: BorderSide(color: AppColors.primary.withValues(alpha: 0.6)),
@@ -338,7 +388,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  /// Four totals: coins, Flames, subscriptions and unlocked series.
+  /// Three totals: coins, subscriptions and creators you follow.
   Widget _statsRow() {
     return Row(
       children: [
@@ -352,14 +402,6 @@ class ProfileScreen extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: _statCard(
-            'Gifts',
-            formatCount(walletRepository.gifts),
-            AppColors.gift,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _statCard(
             'Subscribed',
             formatCount(subscriptionRepository.subscribedIds.length),
             AppColors.primary,
@@ -368,8 +410,8 @@ class ProfileScreen extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: _statCard(
-            'Unlocked',
-            formatCount(unlockRepository.unlockedStoryIds.length),
+            'Following',
+            formatCount(followRepository.myFollowingCount),
             AppColors.success,
           ),
         ),
@@ -476,6 +518,116 @@ class _MenuItem {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SignedInCard extends StatefulWidget {
+  const _SignedInCard();
+
+  @override
+  State<_SignedInCard> createState() => _SignedInCardState();
+}
+
+class _SignedInCardState extends State<_SignedInCard> {
+  late Future<MyProfile?> _future = ProfileService().loadMine();
+
+  void _reload() {
+    setState(() {
+      _future = ProfileService().loadMine();
+    });
+  }
+
+  Future<void> _edit() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const ProfileSetupScreen(isNew: false)),
+    );
+    if (saved == true) _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<MyProfile?>(
+      future: _future,
+      builder: (context, snap) {
+        final p = snap.data;
+        final name = p?.displayName ?? p?.email ?? 'Signed in';
+        final username = p?.username;
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: AppColors.elevatedSurface,
+                backgroundImage: p?.avatarUrl != null
+                    ? NetworkImage(p!.avatarUrl!)
+                    : null,
+                child: p?.avatarUrl == null
+                    ? Icon(
+                        Icons.person_rounded,
+                        size: 30,
+                        color: AppColors.secondaryText,
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            name,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        CreatorVerifiedTick(
+                          creatorId:
+                              Supabase.instance.client.auth.currentUser?.id,
+                          size: 16,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      username == null ? 'No username yet' : '@$username',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: _edit,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(
+                    color: AppColors.primary.withValues(alpha: 0.6),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('Edit profile'),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

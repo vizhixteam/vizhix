@@ -339,7 +339,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String _readingLine(Story story) {
     final lang = languageProgressRepository.unfinishedLanguage(story);
     if (lang == null) return '';
-    final unit = story.isComic ? 'Episode' : 'Chapter';
+    final unit = story.isComic ? 'Ep' : 'Ch';
     final p = languageProgressRepository.progressFor(story.id, lang);
     final last = p?.lastChapter ?? 0;
     return 'Continue · $lang · $unit $last / ${story.chaptersFor(lang)}';
@@ -471,8 +471,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _refresh() async {
-    // Later: reload the Library from the server here.
-    await Future.delayed(const Duration(milliseconds: 600));
+    await subscriptionRepository.refresh();
     if (mounted) setState(() {});
   }
 

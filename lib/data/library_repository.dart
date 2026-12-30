@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/library_entry.dart';
 import '../models/story_model.dart';
+import 'story_repository.dart';
 
 // One shared instance for Library, Home, and the reader.
 final libraryRepository = LibraryRepository();
@@ -123,9 +124,7 @@ class LibraryRepository extends ChangeNotifier {
       if (current == null || at.isAfter(current)) latestDownload[id] = at;
     }
 
-    final storyById = {
-      for (final s in [...dummyNovels, ...dummyComics]) s.id: s,
-    };
+    final storyById = {for (final s in storyRepository.all()) s.id: s};
 
     final result = <LibraryEntry>[];
     for (final row in rows) {
@@ -371,7 +370,7 @@ class LibraryRepository extends ChangeNotifier {
       ),
     ];
 
-    final stories = [...dummyNovels, ...dummyComics];
+    final stories = storyRepository.all();
     final batch = db.batch();
 
     for (var i = 0; i < stories.length; i++) {

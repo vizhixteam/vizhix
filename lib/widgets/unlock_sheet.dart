@@ -8,6 +8,7 @@ import '../screens/store_screen.dart';
 import '../theme/app_colors.dart';
 import '../utils/count_format.dart';
 import '../utils/snack.dart';
+import '../utils/require_sign_in.dart';
 
 /// Returns true if the episode is unlocked after the sheet closes.
 Future<bool> showUnlockSheet(
@@ -26,14 +27,10 @@ Future<bool> showUnlockSheet(
       listenable: Listenable.merge([walletRepository, unlockRepository]),
       builder: (context, _) {
         final price = unlockRepository.coinPrice(story);
-        final adState = unlockRepository.adIconState(story, language, episode);
-        final adsLeft = unlockRepository.adsLeftToday(story);
+        final adActive =
+            unlockRepository.adIconState(story, language, episode) ==
+            AdState.active;
         final freeIn = unlockRepository.freeInLabel(story, language, episode);
-        final inOrder = unlockRepository.isPrevEpisodeOpen(
-          story,
-          language,
-          episode,
-        );
 
         return SafeArea(
           child: Padding(
@@ -67,12 +64,13 @@ Future<bool> showUnlockSheet(
                   const SizedBox(height: 8),
                 ],
 
-                // Watch an ad: only the active episode in the ad window
-                if (adState == AdState.active) ...[
+                // One rewarded ad unlocks this episode
+                if (adActive) ...[
                   ElevatedButton.icon(
                     onPressed: () async {
-                      final watched = await showRewardedAd();
-                      if (!watched) return;
+                      if (!await requireSignIn(context, reason: 'to watch ads'))
+                        return;
+                      if (!context.mounted) return;
                       final ok = await revenueService.unlockWithAd(
                         story: story,
                         language: language,
@@ -84,37 +82,27 @@ Future<bool> showUnlockSheet(
                       } else {
                         showAppSnack(
                           context,
-                          'This episode cannot be unlocked with an ad right now',
+                          unlockRepository.lastError ??
+                              'This episode cannot be unlocked right now',
                         );
                       }
                     },
                     icon: const Icon(Icons.play_circle_outline_rounded),
-                    label: Text(
-                      adsLeft == null
-                          ? 'Watch 1 ad'
-                          : 'Watch 1 ad · $adsLeft left today',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ] else if (adState == AdState.inactive && !inOrder) ...[
-                  Text(
-                    'Unlock $unit ${episode - 1} first to use ads',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.secondaryText),
-                  ),
-                  const SizedBox(height: 10),
-                ] else if (adState == AdState.inactive && adsLeft == 0) ...[
-                  Text(
-                    'Ad limit reached for today',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.secondaryText),
+                    label: const Text('Watch 1 ad'),
                   ),
                   const SizedBox(height: 10),
                 ],
 
-                // Coins: any order, no ad limit
+                // Coins
                 ElevatedButton(
                   onPressed: () async {
+                    if (!await requireSignIn(
+                      sheetContext,
+                      reason: 'to use coins',
+                    )) {
+                      return;
+                    }
+                    if (!sheetContext.mounted) return;
                     final ok = await revenueService.unlockWithCoins(
                       story: story,
                       language: language,
@@ -124,7 +112,10 @@ Future<bool> showUnlockSheet(
                     if (ok) {
                       Navigator.pop(sheetContext, true);
                     } else {
-                      showAppSnack(context, 'Not enough coins');
+                      showAppSnack(
+                        context,
+                        unlockRepository.lastError ?? 'Not enough coins',
+                      );
                     }
                   },
                   child: Text('Unlock with $price coins'),

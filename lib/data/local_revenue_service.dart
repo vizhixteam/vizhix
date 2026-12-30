@@ -1,8 +1,8 @@
 import '../models/story_model.dart';
+import 'gift_repository.dart';
 import 'impression_batcher.dart';
 import 'revenue_service.dart';
 import 'unlock_repository.dart';
-import 'wallet_repository.dart';
 
 class LocalRevenueService implements RevenueService {
   final _impressions = ImpressionBatcher();
@@ -22,8 +22,8 @@ class LocalRevenueService implements RevenueService {
   }) async => unlockRepository.unlockWithAd(story, language, episode);
 
   @override
-  Future<bool> sendGift({required Story story, required int gifts}) async =>
-      walletRepository.sendGifts(story.id, gifts);
+  Future<bool> sendGift({required Story story, required int gifts}) =>
+      giftRepository.sendGifts(story, gifts);
 
   @override
   void recordBannerImpression({required Story story, required int episode}) =>

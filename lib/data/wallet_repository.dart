@@ -1,64 +1,44 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../models/story_model.dart';
-
-const int coinsPerGift = 10; // 10 coins = 1 Gift = ₹10
-
+/// Coins only. Gifts are bought and sent at once, so no Gift balance is kept.
 class WalletRepository extends ChangeNotifier {
-  int _coins = 0; // fake starting balance for testing
-  int _gifts = 0;
-  final Map<String, int> _giftsSentByStory = {};
+  int _coins = 0; // loaded from the wallets table
 
   int get coins => _coins;
-  int get gifts => _gifts;
 
-  /// Gifts sent from this phone to one story.
-  int giftsSentTo(String storyId) => _giftsSentByStory[storyId] ?? 0;
+  /// Loads the coin balance from the server. Does nothing if nobody is signed in.
+  Future<void> refreshCoins() async {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid == null) return;
 
-  /// A story's total gifts: its base count plus gifts sent from this phone.
-  int totalGiftsFor(Story story) => story.totalGifts + giftsSentTo(story.id);
+    final row = await Supabase.instance.client
+        .from('wallets')
+        .select('coins')
+        .eq('user_id', uid)
+        .maybeSingle();
 
-  /// Later: call this only after Play Billing purchase is verified by the server.
-  void addCoins(int amount) {
-    _coins += amount;
-    notifyListeners();
+    if (row != null) setCoins((row['coins'] as num).toInt());
   }
 
-  /// Later: call this only after Play Billing purchase is verified by the server.
-  void addGifts(int amount) {
-    _gifts += amount;
-    notifyListeners();
-  }
-
-  /// Spend coins to get Gifts. Returns false if coins are not enough.
-  bool convertCoinsToGifts(int giftCount) {
-    final cost = giftCount * coinsPerGift;
-    if (_coins < cost) return false;
-    _coins -= cost;
-    _gifts += giftCount;
-    notifyListeners();
-    return true;
-  }
-
-  /// Send Gifts to a story's creator. Returns false if Gifts are not enough.
-  bool sendGifts(String storyId, int giftCount) {
-    if (_gifts < giftCount) return false;
-    _gifts -= giftCount;
-    _giftsSentByStory.update(
-      storyId,
-      (v) => v + giftCount,
-      ifAbsent: () => giftCount,
+  /// Coins bought in the store. The server adds them and returns the new balance.
+  Future<void> purchaseCoins(int coins) async {
+    final res = await Supabase.instance.client.rpc(
+      'grant_test_coins',
+      params: {'p_coins': coins},
     );
-    notifyListeners();
-    return true;
+    final data = res is String
+        ? Map<String, dynamic>.from(jsonDecode(res) as Map)
+        : Map<String, dynamic>.from(res as Map);
+    setCoins((data['coins_left'] as num).toInt());
   }
 
-  /// Spend coins. Returns false if the balance is too low.
-  bool spendCoins(int amount) {
-    if (_coins < amount) return false;
-    _coins -= amount;
+  /// Set by the server after it changes the balance.
+  void setCoins(int value) {
+    _coins = value;
     notifyListeners();
-    return true;
   }
 }
 

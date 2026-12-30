@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/wallet_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../utils/snack.dart';
 import '../utils/count_format.dart';
+import '../utils/snack.dart';
+import '../utils/require_sign_in.dart';
 
 enum PurchaseResult { success, cancelled, failed, pending }
 
@@ -13,7 +13,7 @@ enum PurchaseResult { success, cancelled, failed, pending }
 const PurchaseResult simulatedResult = PurchaseResult.success;
 
 /// Test version of a Play Billing purchase. Replace the body with the real
-/// Play Billing call later. Coins or Flames are added only after the server
+/// Play Billing call later. Coins or Gifts are added only after the server
 /// verifies the purchase.
 Future<PurchaseResult> startPurchase(String productId) async {
   await Future.delayed(const Duration(milliseconds: 800));
@@ -23,8 +23,7 @@ Future<PurchaseResult> startPurchase(String productId) async {
 class StoreScreen extends StatelessWidget {
   const StoreScreen({super.key});
 
-  // 1 coin = ₹1. Pack sizes and prices from the pricing table.
-  // Product ids below must match the products created in Play Console.
+  // 1 coin = ₹1. Product ids must match the products in Play Console.
   static const _coinPacks = [
     (coins: 50, price: '₹50'),
     (coins: 105, price: '₹100'),
@@ -32,11 +31,6 @@ class StoreScreen extends StatelessWidget {
     (coins: 575, price: '₹500'),
     (coins: 1200, price: '₹1000'),
     (coins: 3125, price: '₹2500'),
-  ];
-
-  static const _giftPacks = [
-    (gifts: 5, price: '₹50'),
-    (gifts: 20, price: '₹200'),
   ];
 
   @override
@@ -62,26 +56,29 @@ class StoreScreen extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: _balance(
-                        'Coins',
-                        formatCount(w.coins),
-                        Icon(
-                          Icons.monetization_on_rounded,
-                          color: Color(0xFFFFC83D),
-                        ),
-                      ),
+                    const Icon(
+                      Icons.monetization_on_rounded,
+                      color: Color(0xFFFFC83D),
                     ),
-                    Expanded(
-                      child: _balance(
-                        'Gifts',
-                        formatCount(w.gifts),
-                        SvgPicture.asset(
-                          'assets/icons/gift.svg',
-                          width: 24,
-                          height: 24,
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          formatCount(w.coins),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
+                        Text(
+                          'Coins',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -95,7 +92,7 @@ class StoreScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Use coins to unlock episodes and chapters, or to send Gifts.',
+                'Use coins to unlock episodes and chapters.',
                 style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
               ),
               const SizedBox(height: 12),
@@ -104,54 +101,13 @@ class StoreScreen extends StatelessWidget {
                   title: '${pack.coins} coins',
                   price: pack.price,
                   productId: 'coins_${pack.coins}',
-                  onSuccess: () => w.addCoins(pack.coins),
-                ),
-              const SizedBox(height: 24),
-
-              // Flame packs
-              const Text(
-                'Gifts',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Send Gifts to show support for creators.',
-                style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
-              ),
-              const SizedBox(height: 12),
-              for (final pack in _giftPacks)
-                _PackTile(
-                  title: '${pack.gifts} Gifts',
-                  price: pack.price,
-                  productId: 'gifts_${pack.gifts}',
-                  onSuccess: () => w.addGifts(pack.gifts),
+                  onSuccess: () => w.purchaseCoins(pack.coins),
+                  signInReason: 'to buy coins',
                 ),
             ],
           );
         },
       ),
-    );
-  }
-
-  Widget _balance(String label, String value, Widget icon) {
-    return Row(
-      children: [
-        icon,
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              label,
-              style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }
@@ -161,13 +117,15 @@ class _PackTile extends StatefulWidget {
   final String title;
   final String price;
   final String productId;
-  final VoidCallback onSuccess;
+  final Future<void> Function() onSuccess;
+  final String signInReason;
 
   const _PackTile({
     required this.title,
     required this.price,
     required this.productId,
     required this.onSuccess,
+    required this.signInReason,
   });
 
   @override
@@ -178,6 +136,8 @@ class _PackTileState extends State<_PackTile> {
   bool _busy = false;
 
   Future<void> _buy() async {
+    if (!await requireSignIn(context, reason: widget.signInReason)) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     final result = await startPurchase(widget.productId);
     if (!mounted) return;
@@ -185,8 +145,14 @@ class _PackTileState extends State<_PackTile> {
 
     switch (result) {
       case PurchaseResult.success:
-        widget.onSuccess();
-        showAppSnack(context, 'Purchase complete');
+        try {
+          await widget.onSuccess();
+          if (!mounted) return;
+          showAppSnack(context, 'Purchase complete');
+        } catch (_) {
+          if (!mounted) return;
+          showAppSnack(context, 'Could not add coins. Please try again.');
+        }
       case PurchaseResult.cancelled:
         showAppSnack(context, 'Purchase cancelled');
       case PurchaseResult.failed:

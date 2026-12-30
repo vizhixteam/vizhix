@@ -9,7 +9,7 @@ import '../theme/app_colors.dart';
 import 'story_reader_screen.dart';
 import '../data/library_repository.dart';
 import '../widgets/app_image.dart';
-import '../data/wallet_repository.dart';
+import '../data/gift_repository.dart';
 import '../utils/count_format.dart';
 import '../data/subscription_repository.dart';
 import '../data/unlock_repository.dart';
@@ -19,6 +19,9 @@ import '../data/language_repository.dart';
 import '../widgets/language_sheet.dart';
 import '../utils/language_label.dart';
 import '../data/language_progress_repository.dart';
+import '../utils/require_sign_in.dart';
+import '../widgets/creator_verified_tick.dart';
+import '../screens/public_profile_screen.dart';
 
 class StoryDetailsScreen extends StatefulWidget {
   final Story story;
@@ -47,6 +50,8 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     libraryRepository.addListener(_onLibraryChanged);
     unlockRepository.addListener(_onLibraryChanged);
     languageRepository.addListener(_onLibraryChanged);
+    giftRepository.addListener(_onLibraryChanged);
+    giftRepository.refresh(widget.story.id);
   }
 
   @override
@@ -54,6 +59,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     libraryRepository.removeListener(_onLibraryChanged);
     unlockRepository.removeListener(_onLibraryChanged);
     languageRepository.removeListener(_onLibraryChanged);
+    giftRepository.removeListener(_onLibraryChanged);
     super.dispose();
   }
 
@@ -204,6 +210,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     );
 
     if (!mounted) return;
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -254,7 +261,14 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                     child: Padding(
                       padding: const EdgeInsets.only(right: 4),
                       child: OutlinedButton(
-                        onPressed: () {
+                        onPressed: () async {
+                          if (!await requireSignIn(
+                            context,
+                            reason: 'to subscribe to series',
+                          )) {
+                            return;
+                          }
+                          if (!context.mounted) return;
                           final nowSubscribed = subscriptionRepository.toggle(
                             story.id,
                           );
@@ -442,7 +456,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                               ),
                               const SizedBox(height: 6),
                               ListenableBuilder(
-                                listenable: walletRepository,
+                                listenable: giftRepository,
                                 builder: (context, _) => Row(
                                   children: [
                                     Icon(
@@ -466,7 +480,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                                       height: 18,
                                     ),
                                     Text(
-                                      '${formatCount(walletRepository.totalGiftsFor(story))} Gifts',
+                                      '${formatCount(giftRepository.totalFor(story))} Gifts',
                                       style: TextStyle(
                                         color: AppColors.primaryText,
                                         fontSize: 12,
@@ -506,21 +520,30 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                widget.story.creatorName,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  decoration: TextDecoration.underline,
+                              GestureDetector(
+                                onTap: widget.story.creatorId == null
+                                    ? null
+                                    : () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => PublicProfileScreen(
+                                            creatorId: widget.story.creatorId!,
+                                          ),
+                                        ),
+                                      ),
+                                child: Text(
+                                  widget.story.creatorName,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    decoration: TextDecoration.underline,
+                                  ),
                                 ),
                               ),
-
                               const SizedBox(width: 2),
-
-                              Icon(
-                                Icons.verified_rounded,
+                              CreatorVerifiedTick(
+                                creatorId: widget.story.creatorId,
                                 size: 16,
-                                color: badgeColor,
                               ),
                             ],
                           ),
@@ -693,6 +716,10 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                                       language: language,
                                     ),
                                   ),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.secondaryText,
+                              ),
                             ),
                           ],
                         ),

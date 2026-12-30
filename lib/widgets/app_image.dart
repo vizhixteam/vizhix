@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'shimmer.dart';
 
-/// Image with a loading spinner and an error box with a Retry button.
-/// Works with assets now. Switch to Image.network later when pages come from the server.
+/// Image with a shimmer placeholder while loading, a fade-in when ready,
+/// and an error box with a Retry button.
+/// Works with bundled assets (assets/...) and web links (https://...).
 class AppImage extends StatefulWidget {
   final String path;
   final double? width;
@@ -35,16 +37,90 @@ class AppImage extends StatefulWidget {
 class _AppImageState extends State<AppImage> {
   int _attempt = 0;
 
-  Widget _box(Widget child) => Container(
+  bool get _isNetwork => widget.path.startsWith('http');
+
+  Widget _sized(Widget child) => SizedBox(
     width: widget.width ?? double.infinity,
     height: widget.height ?? widget.placeholderHeight,
-    color: AppColors.surface,
-    alignment: Alignment.center,
     child: child,
   );
 
+  Widget _frame(
+    BuildContext context,
+    Widget child,
+    int? frame,
+    bool wasSynchronouslyLoaded,
+  ) {
+    // Already in memory: show it straight away, no animation
+    if (wasSynchronouslyLoaded) return child;
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 350),
+      switchInCurve: Curves.easeOut,
+      child: frame == null
+          ? KeyedSubtree(
+              key: const ValueKey('loading'),
+              child: _sized(const Shimmer()),
+            )
+          : KeyedSubtree(key: const ValueKey('loaded'), child: child),
+    );
+  }
+
+  Widget _error(BuildContext context, Object error, StackTrace? stack) {
+    if (widget.compact) {
+      return _sized(
+        Container(
+          color: AppColors.surface,
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: AppColors.mutedText,
+            size: 28,
+          ),
+        ),
+      );
+    }
+    return _sized(
+      Container(
+        color: AppColors.surface,
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.broken_image_outlined,
+              color: AppColors.mutedText,
+              size: 32,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Couldn't load this image",
+              style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _attempt++),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_isNetwork) {
+      return Image.network(
+        widget.path,
+        key: ValueKey(_attempt),
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+        cacheWidth: widget.cacheWidth,
+        frameBuilder: _frame,
+        errorBuilder: _error,
+      );
+    }
     return Image.asset(
       widget.path,
       key: ValueKey(_attempt),
@@ -52,48 +128,8 @@ class _AppImageState extends State<AppImage> {
       height: widget.height,
       fit: widget.fit,
       cacheWidth: widget.cacheWidth,
-      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-        if (wasSynchronouslyLoaded || frame != null) return child;
-        return _box(
-          const SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        );
-      },
-      errorBuilder: (context, error, stack) {
-        if (widget.compact) {
-          return _box(
-            Icon(
-              Icons.broken_image_outlined,
-              color: AppColors.mutedText,
-              size: 28,
-            ),
-          );
-        }
-        return _box(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.broken_image_outlined,
-                color: AppColors.mutedText,
-                size: 32,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                "Couldn't load this image",
-                style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _attempt++),
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        );
-      },
+      frameBuilder: _frame,
+      errorBuilder: _error,
     );
   }
 }

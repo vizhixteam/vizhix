@@ -1,46 +1,119 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/story_model.dart';
 import 'wallet_repository.dart';
 
-const int freeEpisodesAll = 5; // every series: episodes 1 to 5 free
-const int freeEpisodesCompleted = 10; // completed series: episodes 1 to 10 free
-const int ongoingWaitStepDays = 7; // ongoing: 7, 14, 21... days after publish
-const int completedCoinPrice = 5;
-const int ongoingCoinPrice = 10;
-const int maxOngoingAdsPerDay = 3; // per series, per day
-const int ongoingAdWindow =
-    3; // ongoing: ad icons on the next 3 locked episodes
+const int unlockCoinPrice = 10; // every locked episode: 10 coins or 1 ad
+const int endedFreeEpisodes = 5; // ended series: episodes 1 to 5 always free
 
-enum AdState { none, inactive, active }
+enum AdState { none, active }
 
 /// Unlocks are per language: "storyId|language|episode".
+/// The server decides every unlock (unlock_episode in the database).
+/// The rules below only decide what the screens show.
 class UnlockRepository extends ChangeNotifier {
   final Set<String> _unlocked = {};
-  final Map<String, int> _adsToday = {}; // "storyId|date" -> ads watched
+
+  /// Message from the last failed unlock, e.g. "Not enough coins".
+  String? lastError;
 
   String _key(String storyId, String language, int episode) =>
       '$storyId|$language|$episode';
 
-  String _dayKey(String storyId) {
-    final now = DateTime.now();
-    return '$storyId|${now.year}-${now.month}-${now.day}';
+  // ---------- Server ----------
+
+  /// Loads this reader's unlocks. Call at startup and after sign-in.
+  /// If the phone is offline, keeps the unlocks already loaded.
+  Future<void> loadFromServer() async {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid == null) return;
+
+    try {
+      final rows = await Supabase.instance.client
+          .from('episode_unlocks')
+          .select('series_id, language, episode_number')
+          .eq('user_id', uid);
+
+      _unlocked
+        ..clear()
+        ..addAll([
+          for (final r in rows)
+            _key(
+              r['series_id'] as String,
+              r['language'] as String,
+              r['episode_number'] as int,
+            ),
+        ]);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Unlocks load failed: $e');
+    }
   }
 
-  // ---------- Free rules ----------
+  Future<bool> _unlockOnServer(
+    Story story,
+    String language,
+    int episode,
+    String method,
+  ) async {
+    if (!isLocked(story, language, episode)) return true;
 
-  /// When an ongoing episode becomes free by waiting, in this language.
-  DateTime freeAt(Story story, String language, int episode) {
-    return story.releaseDate(episode, language: language);
+    lastError = null;
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'unlock_episode',
+        params: {
+          'p_series': story.id,
+          'p_language': language,
+          'p_episode': episode,
+          'p_method': method,
+        },
+      );
+      final data = res is String
+          ? Map<String, dynamic>.from(jsonDecode(res) as Map)
+          : Map<String, dynamic>.from(res as Map);
+
+      if (data['coins_left'] != null) {
+        walletRepository.setCoins((data['coins_left'] as num).toInt());
+      }
+      _unlocked.add(_key(story.id, language, episode));
+      notifyListeners();
+      return true;
+    } on PostgrestException catch (e) {
+      lastError = e.message;
+      debugPrint('Unlock failed: ${e.message}');
+      return false;
+    } catch (e) {
+      lastError = 'Could not unlock. Check your internet and try again.';
+      debugPrint('Unlock failed: $e');
+      return false;
+    }
+  }
+
+  // ---------- Free rules (for display) ----------
+
+  /// Ended series: how many of the last episodes are locked, by total length.
+  /// 1-5: none. 6-10: last 1. 11-15: last 2. 16+: last 3.
+  static int endedLockedCount(int total) {
+    if (total <= endedFreeEpisodes) return 0;
+    if (total <= 10) return 1;
+    if (total <= 15) return 2;
+    return 3;
   }
 
   bool isFree(Story story, String language, int episode) {
     if (_unlocked.contains(_key(story.id, language, episode))) return true;
-    if (episode <= freeEpisodesAll) return true;
+
+    final total = story.chaptersFor(language);
     if (story.isOngoing) {
-      return DateTime.now().isAfter(freeAt(story, language, episode));
+      // Every episode is free except the latest, which stays locked
+      // until the next episode is published.
+      return episode < total;
     }
-    return episode <= freeEpisodesCompleted;
+    return episode <= total - endedLockedCount(total);
   }
 
   bool isLocked(Story story, String language, int episode) =>
@@ -50,89 +123,33 @@ class UnlockRepository extends ChangeNotifier {
   bool isUnlockedByReader(Story story, String language, int episode) =>
       _unlocked.contains(_key(story.id, language, episode));
 
-  /// Days left until an ongoing episode becomes free by waiting.
-  int daysUntilFree(Story story, String language, int episode) {
-    final left = freeAt(story, language, episode).difference(DateTime.now());
-    return left.isNegative ? 0 : (left.inHours / 24).ceil();
-  }
-
-  /// "Free in 5 days" for ongoing episodes still waiting, otherwise null.
+  /// "Free when the next episode is out" for the locked latest episode
+  /// of an ongoing series. Otherwise null.
   String? freeInLabel(Story story, String language, int episode) {
     if (!story.isOngoing || isFree(story, language, episode)) return null;
-    final days = daysUntilFree(story, language, episode);
-    if (days <= 0) return null;
-    return 'Free in $days day${days > 1 ? 's' : ''}';
+    return 'Free when the next episode is out';
   }
 
-  // ---------- Prices and ad limits ----------
+  // ---------- Prices and ads (for display) ----------
 
-  int coinPrice(Story story) =>
-      story.isOngoing ? ongoingCoinPrice : completedCoinPrice;
+  int coinPrice(Story story) => unlockCoinPrice;
 
-  /// Ad unlocks left today for this series. null means unlimited.
-  int? adsLeftToday(Story story) {
-    if (!story.isOngoing) return null;
-    return maxOngoingAdsPerDay - (_adsToday[_dayKey(story.id)] ?? 0);
-  }
-
-  // ---------- Order and ad icons ----------
-
-  /// Ads unlock in order within a language: episode N needs N-1 free or unlocked.
-  bool isPrevEpisodeOpen(Story story, String language, int episode) =>
-      episode <= 1 || !isLocked(story, language, episode - 1);
-
-  /// Ongoing series: only the first 3 locked episodes get an ad icon.
-  /// Completed series: every locked episode is in the window.
-  bool isInAdWindow(Story story, String language, int episode) {
-    if (!story.isOngoing) return true;
-    var lockedSeen = 0;
-    for (var e = 1; e <= story.chaptersFor(language); e++) {
-      if (!isLocked(story, language, e)) continue;
-      lockedSeen++;
-      if (e == episode) return true;
-      if (lockedSeen >= ongoingAdWindow) return false;
-    }
-    return false;
-  }
-
-  bool canUseAd(Story story, String language, int episode) {
-    if (!story.adsEnabled) return false;
-    if (!isPrevEpisodeOpen(story, language, episode)) return false;
-    final left = adsLeftToday(story);
-    return left == null || left > 0;
-  }
-
+  /// One rewarded ad unlocks one locked episode. No daily cap, no order.
   AdState adIconState(Story story, String language, int episode) {
     if (!story.adsEnabled) return AdState.none;
     if (!isLocked(story, language, episode)) return AdState.none;
-    if (!isInAdWindow(story, language, episode)) return AdState.none;
-    return canUseAd(story, language, episode)
-        ? AdState.active
-        : AdState.inactive;
+    return AdState.active;
   }
 
-  // ---------- Unlocking ----------
+  // ---------- Unlocking (server decides) ----------
 
-  /// Coins work in any order and are not limited by the ad rules.
-  bool unlockWithCoins(Story story, String language, int episode) {
-    if (!isLocked(story, language, episode)) return true;
-    if (!walletRepository.spendCoins(coinPrice(story))) return false;
-    _unlocked.add(_key(story.id, language, episode));
-    notifyListeners();
-    return true;
-  }
+  /// Coins work in any order. The server checks the balance.
+  Future<bool> unlockWithCoins(Story story, String language, int episode) =>
+      _unlockOnServer(story, language, episode, 'coins');
 
-  /// Call only after a rewarded ad finishes.
-  bool unlockWithAd(Story story, String language, int episode) {
-    if (!canUseAd(story, language, episode)) return false;
-    if (story.isOngoing) {
-      final k = _dayKey(story.id);
-      _adsToday[k] = (_adsToday[k] ?? 0) + 1;
-    }
-    _unlocked.add(_key(story.id, language, episode));
-    notifyListeners();
-    return true;
-  }
+  /// Call only after a rewarded ad finishes. The server checks the rules.
+  Future<bool> unlockWithAd(Story story, String language, int episode) =>
+      _unlockOnServer(story, language, episode, 'ad');
 
   // ---------- Library helpers ----------
 

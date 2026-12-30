@@ -1,114 +1,100 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../data/wallet_repository.dart';
+import '../data/local_revenue_service.dart';
 import '../models/story_model.dart';
+import '../screens/store_screen.dart';
 import '../theme/app_colors.dart';
-import '../utils/count_format.dart';
+import '../utils/require_sign_in.dart';
 import '../utils/snack.dart';
 
 const List<int> _giftOptions = [1, 5, 10];
+const int _rupeesPerGift = 10; // ₹10 per Gift
 
+/// Gifts are paid for and sent in one step. Coins cannot be used for Gifts.
 Future<void> showGiftSheet(BuildContext context, Story story) {
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: AppColors.surface,
     isScrollControlled: true,
-    builder: (sheetContext) => ListenableBuilder(
-      listenable: walletRepository,
-      builder: (context, _) {
-        final w = walletRepository;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    SvgPicture.asset(
-                      'assets/icons/gift.svg',
-                      width: 26,
-                      height: 26,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Send a Gift to ${story.creatorName}',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+                SvgPicture.asset(
+                  'assets/icons/gift.svg',
+                  width: 26,
+                  height: 26,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(width: 8),
                 Text(
-                  'Gifts: ${formatCount(w.gifts)}  ·  Coins: ${formatCount(w.coins)}',
-                  style: TextStyle(color: AppColors.secondaryText),
-                ),
-                const SizedBox(height: 16),
-
-                // Send Gifts
-                const Text(
-                  'Send',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final n in _giftOptions)
-                      ActionChip(
-                        label: Text('$n Gift${n > 1 ? 's' : ''}'),
-                        onPressed: () {
-                          final ok = w.sendGifts(story.id, n);
-                          if (!ok) {
-                            _snack(
-                              context,
-                              'Not enough Gifts. Get more below.',
-                            );
-                            return;
-                          }
-                          _snack(
-                            context,
-                            'Sent $n Gift${n > 1 ? 's' : ''} to ${story.creatorName}',
-                          );
-                          Navigator.pop(sheetContext);
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Get Gifts with coins
-                const Text(
-                  'Get Gifts with coins',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: () {
-                    final ok = w.convertCoinsToGifts(1);
-                    _snack(
-                      context,
-                      ok
-                          ? 'Got 1 Gift for $coinsPerGift coins'
-                          : 'Not enough coins',
-                    );
-                  },
-                  child: Text('1 Gift · $coinsPerGift coins'),
+                  'Send a Gift to ${story.creatorName}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
-          ),
-        );
-      },
+            const SizedBox(height: 6),
+            Text(
+              'Gifts are paid for and sent at once. Coins cannot be used.',
+              style: TextStyle(color: AppColors.secondaryText),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final n in _giftOptions)
+                  OutlinedButton(
+                    onPressed: () => _buyAndSend(sheetContext, story, n),
+                    child: Text(
+                      '$n Gift${n > 1 ? 's' : ''} · ₹${n * _rupeesPerGift}',
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     ),
   );
 }
 
-void _snack(BuildContext context, String message) {
-  showAppSnack(context, message);
+Future<void> _buyAndSend(BuildContext context, Story story, int gifts) async {
+  if (!await requireSignIn(context, reason: 'to send gifts')) return;
+  if (!context.mounted) return;
+
+  final result = await startPurchase('gifts_$gifts');
+  if (!context.mounted) return;
+
+  switch (result) {
+    case PurchaseResult.success:
+      final ok = await revenueService.sendGift(story: story, gifts: gifts);
+      if (!context.mounted) return;
+      if (ok) {
+        showAppSnack(
+          context,
+          'Sent $gifts Gift${gifts > 1 ? 's' : ''} to ${story.creatorName}',
+        );
+        Navigator.pop(context);
+      } else {
+        showAppSnack(context, 'Could not send the gift. Please try again.');
+      }
+    case PurchaseResult.cancelled:
+      showAppSnack(context, 'Purchase cancelled');
+    case PurchaseResult.failed:
+      showAppSnack(context, 'Purchase failed. Please try again.');
+    case PurchaseResult.pending:
+      showAppSnack(
+        context,
+        'Payment pending. The gift will be sent when it clears.',
+      );
+  }
 }

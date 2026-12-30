@@ -32,6 +32,13 @@ import '../data/story_repository.dart';
 import '../data/language_progress_repository.dart';
 import '../data/reader_font_repository.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/require_sign_in.dart';
+import '../models/content_block.dart';
+import '../widgets/reader_blocks.dart';
+import '../widgets/follow_button.dart';
+import '../widgets/creator_verified_tick.dart';
+import '../widgets/shimmer.dart';
+import '../data/comment_service.dart';
 
 // Dark reading themes only, so the end-of-chapter section stays readable.
 const List<({String name, Color bg, Color text})> _readerThemes = [
@@ -56,6 +63,7 @@ class ReaderComment {
   bool reported;
   bool isSpoiler;
   bool spoilerRevealed;
+  final bool isMine; // true when the signed-in reader wrote it
   final List<ReaderComment> replies;
 
   ReaderComment({
@@ -71,6 +79,7 @@ class ReaderComment {
     this.reported = false,
     this.isSpoiler = false,
     this.spoilerRevealed = false,
+    this.isMine = false,
     List<ReaderComment>? replies,
   }) : replies = replies ?? [];
 }
@@ -119,7 +128,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   double _fontSize = 17.5;
   double _lineHeight = 1.8;
   int _themeIndex = 0;
-  bool _isFollowing = false;
   bool _isLiked = false;
   bool _isNavigatingNext = false;
   bool _finishSent = false;
@@ -130,7 +138,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   int _activePointers = 0;
   late final AnimationController _flingController;
   late final String _language;
-  late final EpisodeContent _content;
+  EpisodeContent _content = const EpisodeContent();
+  bool _contentLoading = true;
   double _dragVelocity = 0; // finger speed in pixels per second
   Duration? _lastMoveTime;
   static const double _dragSensitivity =
@@ -313,7 +322,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     await prefs.setDouble('reader_line_height', _lineHeight);
   }
 
-  // Comments come from the server later. None are shown until then.
+  // Comments for this chapter, loaded from the server
   final List<ReaderComment> _sampleComments = [];
 
   List<String> get _comicPages => _content.pages;
@@ -337,7 +346,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   void initState() {
     super.initState();
     _language = widget.language ?? languageRepository.selectedFor(widget.story);
-    _content = contentFor(widget.story, _language, widget.chapterNumber);
+    _loadContent();
     WidgetsBinding.instance.addObserver(this);
     readerFontRepository.addListener(_onFontChanged);
     _loadPrefs();
@@ -347,14 +356,109 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     _flingController = AnimationController.unbounded(vsync: this)
       ..addListener(_onFlingTick);
     _recordOpen();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await _preloadPages();
-      await WidgetsBinding.instance.endOfFrame;
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-      await _restoreResume();
-      _updateProgress();
+    _loadComments();
+  }
+
+  Future<void> _loadContent() async {
+    EpisodeContent content;
+    try {
+      content = await contentFor(widget.story, _language, widget.chapterNumber);
+    } catch (e) {
+      debugPrint('Episode load failed: $e');
+      content = const EpisodeContent(
+        blocks: [
+          TextBlock(
+            'Could not load this episode. Check your connection and try again.',
+          ),
+        ],
+      );
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _content = content;
+      _contentLoading = false;
     });
+
+    // Wait for the new content to lay out, then preload and restore the position
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    if (widget.isImageChapter) await _preloadPages();
+    await _restoreResume();
+    _updateProgress();
+  }
+
+  /// Top-level comments closest to [atPercent] come first.
+  /// Comments with no tag go last. Replies stay under their parent.
+  List<ReaderComment> _sortByPosition(
+    List<ReaderComment> comments,
+    int? atPercent,
+  ) {
+    final list = [...comments];
+    if (atPercent == null) return list;
+
+    int distance(ReaderComment c) =>
+        c.percent == null ? 1 << 30 : (c.percent! - atPercent).abs();
+
+    list.sort((a, b) {
+      final byDistance = distance(a).compareTo(distance(b));
+      if (byDistance != 0) return byDistance;
+      return b.postedAt.compareTo(a.postedAt); // newer first on ties
+    });
+    return list;
+  }
+
+  /// Loads this chapter's comments from the server.
+  Future<void> _loadComments() async {
+    try {
+      final rows = await commentService.list(
+        widget.story.id,
+        _language,
+        widget.chapterNumber,
+      );
+      if (!mounted) return;
+      setState(() {
+        _sampleComments
+          ..clear()
+          ..addAll(_threadComments(rows));
+      });
+      _sheetRefresh?.call(() {});
+    } catch (e) {
+      debugPrint('Comments failed: $e');
+    }
+  }
+
+  /// Turns the flat server rows into top-level comments with their replies.
+  List<ReaderComment> _threadComments(List<Map<String, dynamic>> rows) {
+    ReaderComment toComment(Map<String, dynamic> r) => ReaderComment(
+      id: r['id'] as String,
+      user: r['user_name'] as String,
+      postedAt: DateTime.parse(r['created_at'] as String).toLocal(),
+      text: r['body'] as String,
+      percent: (r['percent'] as num?)?.toInt(),
+      replyTo: r['reply_to_name'] as String?,
+      likes: (r['likes'] as num).toInt(),
+      isLiked: r['is_liked'] as bool,
+      reported: r['reported'] as bool,
+      isSpoiler: r['is_spoiler'] as bool,
+      isMine: r['is_mine'] as bool,
+    );
+
+    final tops = <String, ReaderComment>{};
+    for (final r in rows) {
+      if (r['parent_id'] == null) {
+        final c = toComment(r);
+        tops[c.id] = c;
+      }
+    }
+    for (final r in rows) {
+      final parentId = r['parent_id'] as String?;
+      if (parentId == null) continue;
+      final parent = tops[parentId];
+      if (parent != null) parent.replies.add(toComment(r));
+    }
+    return tops.values.toList();
   }
 
   @override
@@ -397,12 +501,20 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     if (p.bottom > 0) _bottomInset = p.bottom;
   }
 
-  void _toggleLike(ReaderComment c, [StateSetter? refreshSheet]) {
-    setState(() {
-      c.isLiked = !c.isLiked;
-      c.likes += c.isLiked ? 1 : -1;
-    });
-    refreshSheet?.call(() {});
+  Future<void> _toggleLike(ReaderComment c, [StateSetter? refreshSheet]) async {
+    if (!await requireSignIn(context, reason: 'to like comments')) return;
+    if (!mounted) return;
+    try {
+      final result = await commentService.toggleLike(c.id);
+      if (!mounted) return;
+      setState(() {
+        c.isLiked = result.liked;
+        c.likes = result.likes;
+      });
+      refreshSheet?.call(() {});
+    } catch (e) {
+      _snack('Could not update the like');
+    }
   }
 
   /// Marks this chapter read once the "Completed" line is on screen.
@@ -569,6 +681,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   Future<void> _onMenuSelected(_ReaderMenu action) async {
     switch (action) {
       case _ReaderMenu.subscribe:
+        if (!await requireSignIn(context, reason: 'to subscribe to series')) {
+          return;
+        }
+        if (!mounted) return;
         final nowSubscribed = subscriptionRepository.toggle(widget.story.id);
         _snack(
           nowSubscribed
@@ -592,7 +708,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       if (!mounted) return;
       try {
         await precacheImage(
-          ResizeImage(AssetImage(path), width: 1080),
+          ResizeImage(
+            path.startsWith('http') ? NetworkImage(path) : AssetImage(path),
+            width: 1080,
+          ),
           context,
         );
       } catch (_) {}
@@ -1069,14 +1188,24 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                     physics: const NeverScrollableScrollPhysics(),
                     padding: EdgeInsets.zero,
                     children: [
-                      ...samplePages.map(
-                        (pagePath) => AppImage(
-                          path: pagePath,
+                      if (_contentLoading)
+                        SizedBox(
                           width: double.infinity,
-                          fit: BoxFit.fitWidth,
-                          cacheWidth: 1080,
+                          height: MediaQuery.sizeOf(context).height,
+                          child: Shimmer(
+                            base: Colors.white.withValues(alpha: 0.06),
+                            highlight: Colors.white.withValues(alpha: 0.14),
+                          ),
+                        )
+                      else
+                        ...samplePages.map(
+                          (pagePath) => AppImage(
+                            path: pagePath,
+                            width: double.infinity,
+                            fit: BoxFit.fitWidth,
+                            cacheWidth: 1080,
+                          ),
                         ),
-                      ),
                       _buildEndOfChapterSection(accentColor),
                     ],
                   ),
@@ -1142,24 +1271,41 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
           data: IconThemeData(color: _ink),
           child: ListView(
             controller: _scrollController,
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
+            physics: const ClampingScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               _horizontalPadding,
               (_topInset ?? mq.padding.top) + _topBarSpace,
               _horizontalPadding,
-              (_bottomInset ?? mq.padding.bottom) + _bottomBarSpace,
+              (_bottomInset ?? mq.padding.bottom) + 24,
             ),
             children: [
-              Text(
-                _content.paragraphs.join('\n\n'),
-                style: TextStyle(
-                  fontFamily: readerFontRepository.familyFor(_language),
-                  fontSize: _fontSize,
-                  height: _lineHeight,
-                  color: _ink,
-                ),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child: _contentLoading
+                    ? SizedBox(
+                        key: const ValueKey('text-loading'),
+                        height: MediaQuery.sizeOf(context).height,
+                        width: double.infinity,
+                        child: TextSkeleton(
+                          base: _ink.withValues(alpha: 0.08),
+                          highlight: _ink.withValues(alpha: 0.16),
+                        ),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey('text-loaded'),
+                        child: ReaderBlocks(
+                          blocks: limitImages(_content.blocks),
+                          textStyle: TextStyle(
+                            fontFamily: readerFontRepository.familyFor(
+                              _language,
+                            ),
+                            fontFamilyFallback: const ['NotoSerifTamil'],
+                            fontSize: _fontSize,
+                            height: _lineHeight,
+                            color: _ink,
+                          ),
+                        ),
+                      ),
               ),
               const SizedBox(height: 36),
               _buildEndOfChapterSection(accentColor, horizontalPadding: 0),
@@ -1228,20 +1374,16 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                       ),
                     ),
                     const SizedBox(width: 2),
-                    Icon(Icons.verified_rounded, size: 16, color: accentColor),
+                    CreatorVerifiedTick(
+                      creatorId: widget.story.creatorId,
+                      size: 16,
+                    ),
                   ],
                 ),
               ],
             ),
           ),
-          ElevatedButton(
-            onPressed: () => setState(() => _isFollowing = !_isFollowing),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _isFollowing ? AppColors.surface : Colors.white,
-              foregroundColor: _isFollowing ? Colors.white : Colors.black,
-            ),
-            child: Text(_isFollowing ? 'Following' : 'Follow'),
-          ),
+          FollowButton(creatorId: widget.story.creatorId),
         ],
       ),
       const SizedBox(height: 16),
@@ -1332,7 +1474,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                   setState(() => c.repliesOpen = !c.repliesOpen),
             ),
           ),
-      const SizedBox(height: 20),
     ];
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -1619,7 +1760,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                             onReport();
                           }
                         },
-                        itemBuilder: (_) => c.user == 'You'
+                        itemBuilder: (_) => c.isMine
                             ? const [
                                 PopupMenuItem(
                                   value: 'delete',
@@ -1871,20 +2012,23 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     );
     if (ok != true || !mounted) return;
 
-    setState(() {
-      _sampleComments.remove(c);
-      for (final top in _sampleComments) {
-        top.replies.remove(c);
-      }
-    });
-    _sheetRefresh?.call(() {}); // update the comments sheet if it is open
+    try {
+      await commentService.delete(c.id);
+    } catch (e) {
+      _snack('Could not delete the comment');
+      return;
+    }
+    await _loadComments();
   }
 
   Future<void> _reportComment(ReaderComment c) async {
+    if (!await requireSignIn(context, reason: 'to report comments')) return;
+    if (!context.mounted) return;
     if (c.reported) {
       _snack('You already reported this comment');
       return;
     }
+    // ...rest stays the same...
 
     final reason = await showModalBottomSheet<String>(
       context: context,
@@ -1917,8 +2061,14 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     );
 
     if (reason == null || !mounted) return;
-    setState(() => c.reported = true);
-    _snack('Thanks, we will review this comment');
+    try {
+      await commentService.report(c.id, reason);
+      if (!mounted) return;
+      setState(() => c.reported = true);
+      _snack('Thanks, we will review this comment');
+    } catch (e) {
+      _snack('Could not send the report');
+    }
   }
 
   // ---------- Comments bottom sheet ----------
@@ -1944,7 +2094,9 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            void send() {
+            Future<void> send() async {
+              if (!await requireSignIn(context, reason: 'to comment')) return;
+              if (!context.mounted) return;
               final text = _commentController.text.trim();
               if (text.isEmpty) return;
 
@@ -1954,29 +2106,28 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
               final isSpoiler = spoilerTag;
               spoilerTag = false;
 
-              final newComment = ReaderComment(
-                id: DateTime.now().microsecondsSinceEpoch.toString(),
-                user: 'You',
-                postedAt: DateTime.now(),
-                text: text,
-                percent: percent,
-                replyTo: targetComment?.user,
-                isSpoiler: isSpoiler,
-              );
+              try {
+                await commentService.post(
+                  seriesId: widget.story.id,
+                  language: _language,
+                  chapter: widget.chapterNumber,
+                  body: text,
+                  percent: percent,
+                  isSpoiler: isSpoiler,
+                  parentId: parentComment?.id,
+                  replyToName: targetComment?.user,
+                );
+              } catch (e) {
+                _snack('Could not post your comment. Try again.');
+                return;
+              }
 
               _commentController.clear();
               taggedPercent = null;
               replyParent = null;
               replyTarget = null;
 
-              setState(() {
-                if (parentComment == null) {
-                  _sampleComments.insert(0, newComment);
-                } else {
-                  parentComment.replies.add(newComment);
-                }
-              });
-
+              await _loadComments();
               setSheetState(() {});
             }
 
@@ -2030,12 +2181,24 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                           child: ListView(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             children: [
-                              ..._topComments.map(
+                              ..._sortByPosition(
+                                _topComments,
+                                (_scrollProgress * 100).round(),
+                              ).map(
                                 (c) => _commentThread(
                                   c,
                                   ink: Colors.white,
                                   muted: AppColors.secondaryText,
-                                  onLike: (x) => _toggleLike(x, setSheetState),
+                                  onLike: (x) async {
+                                    if (!await requireSignIn(
+                                      context,
+                                      reason: 'to like comments',
+                                    )) {
+                                      return;
+                                    }
+                                    if (!mounted) return;
+                                    _toggleLike(x, setSheetState);
+                                  },
                                   onReply: (p, t) => setSheetState(() {
                                     replyParent = p;
                                     replyTarget = t;

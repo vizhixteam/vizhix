@@ -362,7 +362,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (spot == null) return const SizedBox.shrink();
 
     final String tagText = story.isComic ? 'Comic' : 'Novel';
-    final String unit = story.isComic ? 'Episode' : 'Chapter';
+    final String unit = story.isComic ? 'Ep' : 'Ch';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
