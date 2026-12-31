@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/library_entry.dart';
-import '../models/story_model.dart';
 import 'story_repository.dart';
 
 // One shared instance for Library, Home, and the reader.
@@ -55,8 +55,50 @@ class LibraryRepository extends ChangeNotifier {
     return _db!;
   }
 
-  bool isBookmarked(String id) =>
-      _entries.any((e) => e.story.id == id && e.isBookmarked);
+  // Bookmarked series id -> when it was bookmarked. From the server.
+  final Map<String, DateTime> _bookmarked = {};
+  bool _watchingAuth = false;
+
+  bool isBookmarked(String id) => _bookmarked.containsKey(id);
+
+  /// Loads bookmarks from the server. Call at startup. Reloads on sign-in
+  /// and clears on sign-out.
+  Future<void> loadBookmarks() async {
+    if (!_watchingAuth) {
+      _watchingAuth = true;
+      Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+        if (data.session == null) {
+          _bookmarked.clear();
+          _reload();
+        } else {
+          loadBookmarks();
+        }
+      });
+    }
+
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final rows = await Supabase.instance.client
+          .from('bookmarks')
+          .select('series_id, created_at')
+          .eq('user_id', user.id)
+          .timeout(const Duration(seconds: 10));
+      _bookmarked
+        ..clear()
+        ..addEntries(
+          rows.map(
+            (r) => MapEntry(
+              r['series_id'] as String,
+              DateTime.parse(r['created_at'] as String).toLocal(),
+            ),
+          ),
+        );
+      await _reload();
+    } catch (e) {
+      debugPrint('Bookmarks load failed: $e');
+    }
+  }
 
   LibraryEntry? entryFor(String id) {
     for (final e in _entries) {
@@ -70,29 +112,54 @@ class LibraryRepository extends ChangeNotifier {
   );
 
   /// Works even if the series has no library row yet.
-  Future<void> toggleBookmarkById(String id) {
-    return _serial(() async {
-      final db = await _database();
-      await _ensureEntry(db, id);
-      final rows = await db.query(
-        'library_entries',
-        columns: ['bookmarked_at'],
-        where: 'series_id = ?',
-        whereArgs: [id],
-      );
-      final turnOn = rows.first['bookmarked_at'] == null;
-      await db.update(
-        'library_entries',
-        {
-          'bookmarked_at': turnOn
-              ? DateTime.now().millisecondsSinceEpoch
-              : null,
-        },
-        where: 'series_id = ?',
-        whereArgs: [id],
-      );
-      await _reload();
-    });
+  /// Adds or removes a bookmark. Changes on screen at once, then saves.
+  /// Returns true if now bookmarked, false if not. Puts the old state back
+  /// if the save fails.
+  Future<bool> toggleBookmarkById(String id) async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final oldTime = _bookmarked[id];
+    final nowOn = oldTime == null;
+
+    _setLocalBookmark(id, nowOn ? DateTime.now() : null);
+
+    if (user == null) {
+      _setLocalBookmark(id, oldTime);
+      return !nowOn;
+    }
+
+    try {
+      final client = Supabase.instance.client;
+      if (nowOn) {
+        await client.from('bookmarks').upsert({
+          'user_id': user.id,
+          'series_id': id,
+        }, ignoreDuplicates: true);
+      } else {
+        await client
+            .from('bookmarks')
+            .delete()
+            .eq('user_id', user.id)
+            .eq('series_id', id);
+      }
+      return nowOn;
+    } catch (e) {
+      debugPrint('Bookmark save failed: $e');
+      _setLocalBookmark(id, oldTime);
+      return !nowOn;
+    }
+  }
+
+  void _setLocalBookmark(String id, DateTime? at) {
+    if (at == null) {
+      _bookmarked.remove(id);
+    } else {
+      _bookmarked[id] = at;
+    }
+    _reload();
+  }
+
+  Future<void> toggleBookmark(LibraryEntry entry) async {
+    await toggleBookmarkById(entry.story.id);
   }
 
   /// Call once at app start, before runApp.
@@ -127,10 +194,12 @@ class LibraryRepository extends ChangeNotifier {
     final storyById = {for (final s in storyRepository.all()) s.id: s};
 
     final result = <LibraryEntry>[];
+    final seen = <String>{};
     for (final row in rows) {
       final id = row['series_id'] as String;
       final story = storyById[id];
       if (story == null) continue;
+      seen.add(id);
 
       result.add(
         LibraryEntry(
@@ -138,13 +207,33 @@ class LibraryRepository extends ChangeNotifier {
           currentChapter: row['current_chapter'] as int,
           finishedChapters: row['finished_chapters'] as int,
           totalChapters: row['total_chapters'] as int,
-          isBookmarked: row['bookmarked_at'] != null,
+          isBookmarked: _bookmarked.containsKey(id),
           resumePercent: (row['resume_percent'] as num).toDouble(),
-          bookmarkedAt: _date(row['bookmarked_at']),
+          bookmarkedAt: _bookmarked[id],
           downloadedChapters: downloads[id] ?? const {},
           downloadedAt: latestDownload[id],
           lastReadAt: _date(row['last_read_at']),
           completedAt: _date(row['completed_at']),
+        ),
+      );
+    }
+
+    // Bookmarked series that have no local row yet
+    for (final entry in _bookmarked.entries) {
+      if (seen.contains(entry.key)) continue;
+      final story = storyById[entry.key];
+      if (story == null) continue;
+
+      result.add(
+        LibraryEntry(
+          story: story,
+          currentChapter: 0,
+          finishedChapters: 0,
+          totalChapters: story.totalChapters,
+          isBookmarked: true,
+          bookmarkedAt: entry.value,
+          downloadedChapters: downloads[entry.key] ?? const {},
+          downloadedAt: latestDownload[entry.key],
         ),
       );
     }
@@ -157,23 +246,31 @@ class LibraryRepository extends ChangeNotifier {
       ? null
       : DateTime.fromMillisecondsSinceEpoch(millis as int);
 
-  // ---------- Writes ----------
-
-  Future<void> toggleBookmark(LibraryEntry entry) async {
-    final db = await _database();
-    final on = !entry.isBookmarked;
-    await db.update(
-      'library_entries',
-      {'bookmarked_at': on ? DateTime.now().millisecondsSinceEpoch : null},
-      where: 'series_id = ?',
-      whereArgs: [entry.story.id],
-    );
-    await _reload();
-  }
-
   /// Removes only the data behind one Library section, keeping the rest.
   Future<void> removeFromSection(LibraryFilter filter, Set<String> ids) async {
     if (ids.isEmpty) return;
+
+    if (filter == LibraryFilter.bookmarks) {
+      final user = Supabase.instance.client.auth.currentUser;
+      for (final id in ids) {
+        _bookmarked.remove(id);
+      }
+      await _reload();
+      if (user != null) {
+        try {
+          await Supabase.instance.client
+              .from('bookmarks')
+              .delete()
+              .eq('user_id', user.id)
+              .inFilter('series_id', ids.toList());
+        } catch (e) {
+          debugPrint('Bookmark removal failed: $e');
+          await loadBookmarks(); // show what the server still has
+        }
+      }
+      return;
+    }
+
     final db = await _database();
     final batch = db.batch();
 
@@ -187,13 +284,6 @@ class LibraryRepository extends ChangeNotifier {
               'finished_chapters': 0,
               'last_read_at': null,
             },
-            where: 'series_id = ?',
-            whereArgs: [id],
-          );
-        case LibraryFilter.bookmarks:
-          batch.update(
-            'library_entries',
-            {'bookmarked_at': null},
             where: 'series_id = ?',
             whereArgs: [id],
           );
@@ -214,10 +304,10 @@ class LibraryRepository extends ChangeNotifier {
             where: 'series_id = ?',
             whereArgs: [id],
           );
+        case LibraryFilter.bookmarks:
         case LibraryFilter.subscribed:
-          break; // handled in the Library screen
         case LibraryFilter.unlocked:
-          break; // handled in the Library screen
+          break; // handled elsewhere
       }
     }
 

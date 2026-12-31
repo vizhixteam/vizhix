@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +6,6 @@ import 'package:image_picker/image_picker.dart';
 
 import '../data/profile_service.dart';
 import '../theme/app_colors.dart';
-import '../data/follow_repository.dart';
 
 enum _UsernameState { idle, invalid, checking, available, taken, error }
 

@@ -1,12 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/story_model.dart';
-
-const String _progressKey = 'language_progress_v1';
 
 /// Progress in one language of one series.
 class LanguageProgress {
@@ -21,23 +18,6 @@ class LanguageProgress {
     this.lastReadAt,
     this.lastPercent = 0,
   });
-
-  Map<String, dynamic> toJson() => {
-    'last': lastChapter,
-    'done': finishedChapters,
-    'at': lastReadAt?.millisecondsSinceEpoch,
-    'pct': lastPercent,
-  };
-
-  factory LanguageProgress.fromJson(Map<String, dynamic> json) =>
-      LanguageProgress(
-        lastChapter: json['last'] as int? ?? 0,
-        finishedChapters: json['done'] as int? ?? 0,
-        lastReadAt: json['at'] == null
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
-        lastPercent: (json['pct'] as num?)?.toDouble() ?? 0,
-      );
 }
 
 /// Where the reader should continue: the unfinished language and chapter.
@@ -57,36 +37,112 @@ class ReadingSpot {
   });
 }
 
-/// Tracks progress per series and per language.
-/// A language is started once any chapter in it is opened.
+/// Tracks progress per series and per language, saved on the server.
+/// Changes are sent a few seconds after the last one, or when the app
+/// goes to the background.
 class LanguageProgressRepository extends ChangeNotifier {
   // storyId -> language -> progress
   final Map<String, Map<String, LanguageProgress>> _data = {};
 
-  /// Call once at app start.
-  Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_progressKey);
-    if (raw == null) return;
+  // Changes not saved yet: "storyId|language"
+  final Set<String> _dirty = {};
+  Timer? _timer;
+  bool _watching = false;
 
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    decoded.forEach((storyId, langs) {
-      final map = <String, LanguageProgress>{};
-      (langs as Map<String, dynamic>).forEach((lang, value) {
-        map[lang] = LanguageProgress.fromJson(value as Map<String, dynamic>);
+  SupabaseClient get _db => Supabase.instance.client;
+
+  /// Call once at app start, after Supabase is ready.
+  /// Reloads on sign-in and clears on sign-out.
+  Future<void> init() async {
+    if (!_watching) {
+      _watching = true;
+      _db.auth.onAuthStateChange.listen((data) {
+        if (data.session == null) {
+          _data.clear();
+          _dirty.clear();
+          notifyListeners();
+        } else {
+          load();
+        }
       });
-      _data[storyId] = map;
-    });
-    notifyListeners();
+    }
+    await load();
   }
 
-  Future<void> _save() async {
-    final prefs = await SharedPreferences.getInstance();
-    final encodable = _data.map(
-      (storyId, langs) =>
-          MapEntry(storyId, langs.map((lang, p) => MapEntry(lang, p.toJson()))),
-    );
-    await prefs.setString(_progressKey, jsonEncode(encodable));
+  /// Loads the user's progress from the server.
+  /// Keeps any change that hasn't been saved yet.
+  Future<void> load() async {
+    final user = _db.auth.currentUser;
+    if (user == null) return;
+    try {
+      final rows = await _db
+          .from('reading_progress')
+          .select()
+          .eq('user_id', user.id)
+          .timeout(const Duration(seconds: 10));
+
+      for (final r in rows) {
+        final storyId = r['series_id'] as String;
+        final lang = r['language'] as String;
+        if (_dirty.contains('$storyId|$lang')) continue;
+
+        _data.putIfAbsent(storyId, () => {})[lang] = LanguageProgress(
+          lastChapter: (r['last_chapter'] as num).toInt(),
+          finishedChapters: (r['finished_chapters'] as num).toInt(),
+          lastReadAt: DateTime.parse(r['last_read_at'] as String).toLocal(),
+          lastPercent: (r['last_percent'] as num).toDouble(),
+        );
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Progress load failed: $e');
+    }
+  }
+
+  /// Sends every unsaved change now. Called by the timer and when the app
+  /// goes to the background. If the save fails, it is tried again next time.
+  Future<void> flush() async {
+    _timer?.cancel();
+    final user = _db.auth.currentUser;
+    if (user == null || _dirty.isEmpty) return;
+
+    final keys = _dirty.toList();
+    _dirty.clear();
+
+    final rows = <Map<String, dynamic>>[];
+    for (final key in keys) {
+      final parts = key.split('|');
+      final p = _data[parts[0]]?[parts[1]];
+      if (p == null) continue;
+      rows.add({
+        'user_id': user.id,
+        'series_id': parts[0],
+        'language': parts[1],
+        'last_chapter': p.lastChapter,
+        'last_percent': p.lastPercent,
+        'finished_chapters': p.finishedChapters,
+        'last_read_at': (p.lastReadAt ?? DateTime.now())
+            .toUtc()
+            .toIso8601String(),
+      });
+    }
+    if (rows.isEmpty) return;
+
+    try {
+      await _db
+          .from('reading_progress')
+          .upsert(rows, onConflict: 'user_id,series_id,language');
+    } catch (e) {
+      debugPrint('Progress save failed: $e');
+      _dirty.addAll(keys);
+    }
+  }
+
+  /// Marks one language as changed and schedules a save in a few seconds.
+  void _markDirty(String storyId, String language) {
+    _dirty.add('$storyId|$language');
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 3), flush);
   }
 
   LanguageProgress? progressFor(String storyId, String language) =>
@@ -109,7 +165,7 @@ class LanguageProgressRepository extends ChangeNotifier {
     }
     p.lastReadAt = DateTime.now();
     _notify();
-    _save();
+    _markDirty(story.id, language);
   }
 
   /// Saves where the reader stopped. Called when the reader closes or the
@@ -122,7 +178,7 @@ class LanguageProgressRepository extends ChangeNotifier {
     } else if (chapter == p.lastChapter) {
       p.lastPercent = percent;
     }
-    _save();
+    _markDirty(story.id, language);
   }
 
   /// The reader finished a chapter. Finishing the last chapter of a language
@@ -140,7 +196,7 @@ class LanguageProgressRepository extends ChangeNotifier {
 
     p.lastReadAt = DateTime.now();
     _notify();
-    _save();
+    _markDirty(story.id, language);
   }
 
   /// Where to resume a chapter in this language. 0 means from the top.
@@ -212,7 +268,6 @@ class LanguageProgressRepository extends ChangeNotifier {
   /// Reading: at least one started language is still unfinished.
   bool isReading(Story story) => unfinishedLanguage(story) != null;
 
-  /// Completed: the reader has finished at least one language of this series.
   /// Completed: the reader has finished at least one language of this series.
   bool isCompleted(Story story) {
     return startedLanguages(story.id)

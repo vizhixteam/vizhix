@@ -19,6 +19,8 @@ class Story {
   final int likes;
   final String?
   creatorId; // profiles.id of the creator, null for unlinked stories
+  /// Trend score: 7-day reads + 2 x 7-day shares + 7-day likes. From series_ranking.
+  final int trendScore;
 
   /// Episodes for each language this series was uploaded in.
   /// Filled from Supabase by StoryRepository.
@@ -47,6 +49,7 @@ class Story {
     this.adsEnabled = true,
     this.secondaryTitles = const {},
     this.creatorId,
+    this.trendScore = 0,
   });
 
   /// Languages this series was uploaded in.

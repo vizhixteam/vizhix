@@ -105,11 +105,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final categories = _availableCategories(typeFilteredStories);
 
     // 3. Trending and Popular
-    final trendingStories = [...typeFilteredStories]
-      ..sort((a, b) => b.weeklyReads.compareTo(a.weeklyReads));
-
-    final popularStories = [...typeFilteredStories]
-      ..sort((a, b) => b.totalReads.compareTo(a.totalReads));
+    final trendingStories = sortByTrend(typeFilteredStories);
+    final popularStories = sortByPopular(typeFilteredStories);
 
     // 4. Newly Released: series created in the last 10 days.
     //    The row shows only these. See all shows every series, newest first.
@@ -177,7 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: AppColors.primary,
         onRefresh: _refresh,
         child: ListView(
-          cacheExtent: 1000,
+          cacheExtent: 1200,
           children: [
             // Continue Reading
             if (_continueReading.isNotEmpty) ...[
@@ -320,6 +317,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _refresh() async {
     // Later: reload stories, rankings and progress from the server here.
     await Future.wait([
+      storyRepository.load(),
       languageProgressRepository.load(),
       libraryRepository.load(),
     ]);

@@ -134,8 +134,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: TextButton(
                       onPressed: () async {
                         await AuthService().signOut();
-                        if (context.mounted)
+                        if (context.mounted) {
                           showAppSnack(context, 'Signed out');
+                        }
                       },
                       child: const Text(
                         'Sign out',

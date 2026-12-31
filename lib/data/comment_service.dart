@@ -67,10 +67,14 @@ class CommentService {
     );
   }
 
-  Future<void> report(String commentId, String reason) async {
-    await _db.rpc(
+  Future<void> report(
+    String commentId,
+    String reason, {
+    String? details,
+  }) async {
+    await Supabase.instance.client.rpc(
       'report_comment',
-      params: {'p_id': commentId, 'p_reason': reason},
+      params: {'p_id': commentId, 'p_reason': reason, 'p_details': details},
     );
   }
 }

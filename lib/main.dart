@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:flutter/foundation.dart';
 
 import 'data/library_repository.dart';
 import 'screens/main_screen.dart';
@@ -20,7 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(
     url: 'https://hhvfavabopyymtjsahrb.supabase.co',
-    anonKey: 'sb_publishable_NXkgy6IecchqkQgtyzVILg_LL278Gco',
+    publishableKey: 'sb_publishable_NXkgy6IecchqkQgtyzVILg_LL278Gco',
   );
 
   Future<void> ensureGuestSession() async {
@@ -57,7 +56,8 @@ Future<void> main() async {
   await libraryRepository.load();
   await streakRepository.load();
   await languageRepository.load(storyRepository.all());
-  await languageProgressRepository.load();
+  await languageProgressRepository.init();
+  await libraryRepository.loadBookmarks();
   await readerFontRepository.load(
     storyRepository.all().expand((s) => s.languages).toSet(),
   );

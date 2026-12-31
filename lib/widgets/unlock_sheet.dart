@@ -68,8 +68,12 @@ Future<bool> showUnlockSheet(
                 if (adActive) ...[
                   ElevatedButton.icon(
                     onPressed: () async {
-                      if (!await requireSignIn(context, reason: 'to watch ads'))
+                      if (!await requireSignIn(
+                        context,
+                        reason: 'to watch ads',
+                      )) {
                         return;
+                      }
                       if (!context.mounted) return;
                       final ok = await revenueService.unlockWithAd(
                         story: story,

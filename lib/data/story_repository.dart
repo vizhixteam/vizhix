@@ -1,14 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/episode.dart';
 import '../models/story_model.dart';
 
 /// The only place the app gets its series.
-/// Loaded once at startup from Supabase. The database returns only approved
-/// series, so pending ones stay hidden.
+/// Loaded from Supabase at startup and on pull-to-refresh.
 final storyRepository = StoryRepository();
 
-class StoryRepository {
+class StoryRepository extends ChangeNotifier {
   List<Story> _stories = const [];
 
   List<Story> all() => _stories;
@@ -34,6 +34,7 @@ class StoryRepository {
 
     if (seriesList.isEmpty) {
       _stories = const [];
+      notifyListeners();
       return;
     }
 
@@ -64,6 +65,18 @@ class StoryRepository {
           .inFilter('series_id', ids)
           .order('number'),
     );
+
+    // Reads, likes and trend score. If this fails, stories still load with zeros.
+    var rankRows = <Map<String, dynamic>>[];
+    try {
+      final raw = await db.rpc('series_ranking');
+      rankRows = List<Map<String, dynamic>>.from(raw as List);
+    } catch (e) {
+      debugPrint('Ranking load failed: $e');
+    }
+    final rankById = <String, Map<String, dynamic>>{
+      for (final r in rankRows) r['series_id'] as String: r,
+    };
 
     final names = <String, String>{
       for (final p in profiles)
@@ -115,8 +128,10 @@ class StoryRepository {
           names,
           languages[s['id']] ?? const ['English'],
           episodes[s['id']] ?? const {},
+          rankById[s['id']],
         ),
     ];
+    notifyListeners();
   }
 
   Story _toStory(
@@ -124,6 +139,7 @@ class StoryRepository {
     Map<String, String> names,
     List<String> langs,
     Map<String, List<Episode>> eps,
+    Map<String, dynamic>? rank,
   ) {
     return Story(
       id: s['id'] as String,
@@ -137,11 +153,12 @@ class StoryRepository {
       isComic: (s['is_comic'] as bool?) ?? false,
       createdAt: DateTime.tryParse((s['created_at'] as String?) ?? ''),
       isOngoing: s['status'] == 'ongoing',
-      totalReads: 0,
-      weeklyReads: 0,
-      weeklySearches: 0,
+      totalReads: (rank?['reads_total'] as num?)?.toInt() ?? 0,
+      weeklyReads: (rank?['reads_7d'] as num?)?.toInt() ?? 0,
+      weeklySearches: 0, // search counts are not tracked yet
       totalGifts: 0,
-      likes: 0,
+      likes: (rank?['likes_total'] as num?)?.toInt() ?? 0,
+      trendScore: (rank?['trend_score'] as num?)?.toInt() ?? 0,
       episodesByLanguage: {
         for (final lang in langs) lang: eps[lang] ?? const <Episode>[],
       },

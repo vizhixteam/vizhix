@@ -1,7 +1,6 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../models/story_model.dart';
@@ -22,6 +21,7 @@ import '../data/language_progress_repository.dart';
 import '../utils/require_sign_in.dart';
 import '../widgets/creator_verified_tick.dart';
 import '../screens/public_profile_screen.dart';
+import '../utils/series_share.dart';
 
 class StoryDetailsScreen extends StatefulWidget {
   final Story story;
@@ -309,13 +309,20 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                 ),
                 onPressed: () async {
                   final wasBookmarked = _isBookmarked;
-                  await libraryRepository.toggleBookmarkById(widget.story.id);
+                  final nowOn = await libraryRepository.toggleBookmarkById(
+                    widget.story.id,
+                  );
                   if (!context.mounted) return;
+                  if (nowOn == wasBookmarked) {
+                    showAppSnack(
+                      context,
+                      'Could not save. Check your internet and try again.',
+                    );
+                    return;
+                  }
                   showAppSnack(
                     context,
-                    wasBookmarked
-                        ? 'Removed from Library'
-                        : 'Added to your Library',
+                    nowOn ? 'Added to your Library' : 'Removed from Library',
                   );
                 },
               ),
@@ -323,11 +330,9 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                 icon: const Icon(Icons.share_outlined),
                 color: AppColors.pureWhite,
                 tooltip: 'Share',
-                onPressed: () => SharePlus.instance.share(
-                  ShareParams(
-                    text:
-                        'Read ${story.title} by ${story.creatorName} on Novics',
-                  ),
+                onPressed: () => shareSeries(
+                  story.id,
+                  'Read ${story.title} by ${story.creatorName} on Novics',
                 ),
               ),
             ],

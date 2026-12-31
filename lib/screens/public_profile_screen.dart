@@ -404,7 +404,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     ? Image.network(
                         s.coverPath,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _coverPlaceholder(),
+                        errorBuilder: (_, _, _) => _coverPlaceholder(),
                       )
                     : _coverPlaceholder(),
               ),

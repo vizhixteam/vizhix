@@ -192,14 +192,22 @@ class ExploreScreenState extends State<ExploreScreen> {
     return matches;
   }
 
-  /// Most searched this week (dummy values for now), ties broken by weekly reads.
+  /// True once any series has search counts. Search counts are not tracked yet.
+  bool get _hasSearchData => _stories.any((s) => s.weeklySearches > 0);
+
+  /// Section title for the trending list in the search panel.
+  String get _trendingTitle =>
+      _hasSearchData ? 'Trending searches' : 'Trending';
+
+  /// Most searched this week when search data exists, otherwise by trend score.
   List<Story> get _trending {
     final list = [..._stories]
       ..sort((a, b) {
-        final bySearch = b.weeklySearches.compareTo(a.weeklySearches);
-        return bySearch != 0
-            ? bySearch
-            : b.weeklyReads.compareTo(a.weeklyReads);
+        if (_hasSearchData) {
+          final bySearch = b.weeklySearches.compareTo(a.weeklySearches);
+          if (bySearch != 0) return bySearch;
+        }
+        return b.trendScore.compareTo(a.trendScore);
       });
     return list.take(_trendingCount).toList();
   }
@@ -379,7 +387,7 @@ class ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
         ],
-        _sectionHeader('Trending searches'),
+        _sectionHeader(_trendingTitle),
         for (final s in trending) ...[
           StoryListTile(
             story: s,

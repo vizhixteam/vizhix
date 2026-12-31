@@ -60,7 +60,7 @@ class SubscriptionRepository extends ChangeNotifier {
       });
       notifyListeners();
     } catch (e) {
-      debugPrint('SUB refresh failed: $e');
+      debugPrint('Subscription refresh failed: $e');
     }
   }
 
@@ -69,7 +69,6 @@ class SubscriptionRepository extends ChangeNotifier {
   bool toggle(String storyId) {
     final user = _db.auth.currentUser;
     final nowOn = !_subscribed.contains(storyId);
-    debugPrint('SUB toggle $storyId nowOn=$nowOn user=${user?.id}');
 
     if (user == null) {
       // Not signed in: nothing can be saved, so change nothing
@@ -102,9 +101,8 @@ class SubscriptionRepository extends ChangeNotifier {
             .eq('user_id', userId)
             .eq('series_id', storyId);
       }
-      debugPrint('SUB saved $storyId on=$on');
     } catch (e) {
-      debugPrint('SUB save failed $storyId on=$on: $e');
+      debugPrint('Subscription save failed $storyId on=$on: $e');
       // Undo only if this is still the latest change for this series
       if (_pending[storyId] == on) {
         if (on) {

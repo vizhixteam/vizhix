@@ -1,14 +1,15 @@
 import 'dart:ui' as ui;
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:gal/gal.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../config/ad_ids.dart';
 import '../data/download_queue.dart';
@@ -39,6 +40,8 @@ import '../widgets/follow_button.dart';
 import '../widgets/creator_verified_tick.dart';
 import '../widgets/shimmer.dart';
 import '../data/comment_service.dart';
+import '../utils/series_share.dart';
+import '../widgets/quote_card.dart';
 
 // Dark reading themes only, so the end-of-chapter section stays readable.
 const List<({String name, Color bg, Color text})> _readerThemes = [
@@ -48,7 +51,7 @@ const List<({String name, Color bg, Color text})> _readerThemes = [
   (name: 'OLED', bg: Color(0xFF000000), text: Color(0xFFD1D1D6)),
 ];
 
-enum _ReaderMenu { subscribe, share, download, saveImage }
+enum _ReaderMenu { subscribe, share, download, shareImage }
 
 class ReaderComment {
   final String id;
@@ -108,13 +111,12 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   // Space reserved for the floating bars on novel pages.
   static const _topBarSpace = 64.0;
-  static const _bottomBarSpace = 100.0;
   static const _horizontalPadding = 22.0;
   static const int _maxCommentLength = 300;
   int get _totalChapters => widget.story.chaptersFor(_language);
 
-  /// Story likes shown in the bottom bar: base count plus your own like.
-  int get _storyLikes => widget.story.likes + (_isLiked ? 1 : 0);
+  /// Likes on this chapter, shown in the bottom bar. 0 until the server answers.
+  int get _storyLikes => _likeCount ?? 0;
 
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _completionKey = GlobalKey();
@@ -129,6 +131,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   double _lineHeight = 1.8;
   int _themeIndex = 0;
   bool _isLiked = false;
+  int? _likeCount; // null until the server answers
   bool _isNavigatingNext = false;
   bool _finishSent = false;
   bool _streakCounted = false; // one streak check per reader screen
@@ -357,6 +360,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       ..addListener(_onFlingTick);
     _recordOpen();
     _loadComments();
+    _loadStoryLike();
   }
 
   Future<void> _loadContent() async {
@@ -490,6 +494,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
         state == AppLifecycleState.inactive) {
       _saveResumePoint();
       revenueService.flushImpressions();
+      languageProgressRepository.flush();
     }
   }
 
@@ -543,6 +548,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     if (lineTop > screenHeight * 0.8) return;
 
     _finishSent = true;
+    _recordRead();
     final n = widget.chapterNumber;
 
     libraryRepository.markChapterFinished(widget.story.id, n);
@@ -610,6 +616,85 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  Map<String, dynamic> _asMap(dynamic res) => res is String
+      ? Map<String, dynamic>.from(jsonDecode(res) as Map)
+      : Map<String, dynamic>.from(res as Map);
+
+  /// Loads the like count and whether this reader liked this chapter.
+  Future<void> _loadStoryLike() async {
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'chapter_like_info',
+        params: {
+          'p_series': widget.story.id,
+          'p_language': _language,
+          'p_chapter': widget.chapterNumber,
+        },
+      );
+      final data = _asMap(res);
+      if (!mounted) return;
+      setState(() {
+        _isLiked = data['liked'] as bool;
+        _likeCount = (data['likes'] as num).toInt();
+      });
+    } catch (e) {
+      debugPrint('Chapter like load failed: $e');
+    }
+  }
+
+  /// Likes or unlikes this chapter. Changes on screen at once, then saves.
+  /// Puts the old state back if the save fails.
+  Future<void> _toggleStoryLike() async {
+    final wasLiked = _isLiked;
+    final before = _likeCount;
+    setState(() {
+      _isLiked = !wasLiked;
+      _likeCount = (before ?? 0) + (wasLiked ? -1 : 1);
+    });
+
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'toggle_chapter_like',
+        params: {
+          'p_series': widget.story.id,
+          'p_language': _language,
+          'p_chapter': widget.chapterNumber,
+        },
+      );
+      final data = _asMap(res);
+      if (!mounted) return;
+      setState(() {
+        _isLiked = data['liked'] as bool;
+        _likeCount = (data['likes'] as num).toInt();
+      });
+    } catch (e) {
+      debugPrint('Chapter like failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLiked = wasLiked;
+        _likeCount = before;
+      });
+      _snack('Could not save your like. Check your internet and try again.');
+    }
+  }
+
+  /// Counts this chapter as read for trending. Counts once per reader per chapter.
+  /// If the device is offline, the read is not counted.
+  Future<void> _recordRead() async {
+    try {
+      await Supabase.instance.client.rpc(
+        'record_chapter_read',
+        params: {
+          'p_series': widget.story.id,
+          'p_language': _language,
+          'p_chapter': widget.chapterNumber,
+        },
+      );
+    } catch (e) {
+      debugPrint('Read not recorded: $e');
+    }
   }
 
   // ---------- Navigation ----------
@@ -695,8 +780,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
         await _share();
       case _ReaderMenu.download:
         _download();
-      case _ReaderMenu.saveImage:
-        await _saveImage();
+      case _ReaderMenu.shareImage:
+        await _shareImage();
     }
   }
 
@@ -718,12 +803,39 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     }
   }
 
+  /// Turns selected novel text into a quote card and opens the share sheet.
+  Future<void> _shareQuote(String quote) async {
+    final text = quote.length > 280
+        ? '${quote.substring(0, 277).trimRight()}...'
+        : quote;
+    final card = QuoteCard(
+      quote: text,
+      storyTitle: widget.story.titleFor(_language),
+      chapterLabel: '$_unit ${widget.chapterNumber} · $_language',
+      background: _readerTheme.bg,
+      ink: _ink,
+      fontFamily: readerFontRepository.familyFor(_language),
+    );
+    try {
+      final shared = await shareQuoteCard(context, card);
+      if (!shared) {
+        _snack('Could not create the quote card');
+        return;
+      }
+      await Supabase.instance.client.rpc(
+        'record_series_share',
+        params: {'p_series': widget.story.id},
+      );
+    } catch (e) {
+      debugPrint('Quote share failed: $e');
+      _snack('Could not share the quote');
+    }
+  }
+
   Future<void> _share() async {
-    await SharePlus.instance.share(
-      ShareParams(
-        text:
-            'Reading ${widget.story.title}, $_unit ${widget.chapterNumber} on Novics',
-      ),
+    await shareSeries(
+      widget.story.id,
+      'Reading ${widget.story.title}, $_unit ${widget.chapterNumber} on Novics',
     );
   }
 
@@ -744,10 +856,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     _snack('Downloading $_unit $n');
   }
 
-  /// Captures the visible comic page with the watermark and saves it to the gallery.
-  Future<void> _saveImage() async {
+  /// Captures the visible comic page with the watermark and opens the share sheet.
+  /// Counts as a share for trending, like the quote card.
+  Future<void> _shareImage() async {
     _zoomController.value = Matrix4.identity();
-    // Make sure the logo is decoded before the page is captured
     try {
       await precacheImage(const AssetImage(_watermarkAsset), context);
     } catch (_) {
@@ -769,10 +881,31 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     }
 
     try {
-      await Gal.putImageBytes(bytes);
-      _snack('Saved to gallery');
-    } catch (_) {
-      _snack('Could not save the image');
+      await Supabase.instance.client.rpc(
+        'record_series_share',
+        params: {'p_series': widget.story.id},
+      );
+    } catch (e) {
+      debugPrint('Share not recorded: $e');
+    }
+
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text:
+              'Reading ${widget.story.title}, $_unit ${widget.chapterNumber} on Novics',
+          files: [
+            XFile.fromData(
+              bytes,
+              mimeType: 'image/png',
+              name: 'novics_page.png',
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      debugPrint('Image share failed: $e');
+      _snack('Could not share the image');
     }
   }
 
@@ -1046,11 +1179,8 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                       ),
                       if (widget.isImageChapter)
                         const PopupMenuItem(
-                          value: _ReaderMenu.saveImage,
-                          child: _MenuRow(
-                            Icons.photo_camera_outlined,
-                            'Save image',
-                          ),
+                          value: _ReaderMenu.shareImage,
+                          child: _MenuRow(Icons.image_outlined, 'Share image'),
                         ),
                     ],
                   ),
@@ -1107,8 +1237,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                                     ? Colors.redAccent
                                     : Colors.white,
                                 count: _storyLikes,
-                                onTap: () =>
-                                    setState(() => _isLiked = !_isLiked),
+                                onTap: _toggleStoryLike,
                               ),
                               const SizedBox(width: 8),
                               _ActionCount(
@@ -1295,6 +1424,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                         key: const ValueKey('text-loaded'),
                         child: ReaderBlocks(
                           blocks: limitImages(_content.blocks),
+                          onShareQuote: _shareQuote,
                           textStyle: TextStyle(
                             fontFamily: readerFontRepository.familyFor(
                               _language,
@@ -1747,12 +1877,11 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                       child: PopupMenuButton<String>(
                         padding: EdgeInsets.zero,
                         tooltip: 'More',
-                        icon: Icon(
-                          Icons.more_horiz_rounded,
-                          size: 18,
-                          color: muted,
-                        ),
                         color: AppColors.elevatedSurface,
+                        constraints: const BoxConstraints(
+                          minWidth: 140,
+                          maxWidth: 170,
+                        ),
                         onSelected: (value) {
                           if (value == 'delete') {
                             _confirmDeleteComment(c);
@@ -1761,40 +1890,27 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                           }
                         },
                         itemBuilder: (_) => c.isMine
-                            ? const [
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 20,
-                                        color: Colors.redAccent,
-                                      ),
-                                      SizedBox(width: 12),
-                                      Text(
-                                        'Delete',
-                                        style: TextStyle(
-                                          color: Colors.redAccent,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                            ? [
+                                _compactMenuItem(
+                                  'delete',
+                                  Icons.delete_outline_rounded,
+                                  'Delete',
+                                  color: Colors.redAccent,
                                 ),
                               ]
                             : [
-                                PopupMenuItem(
-                                  value: 'report',
+                                _compactMenuItem(
+                                  'report',
+                                  Icons.flag_outlined,
+                                  c.reported ? 'Reported' : 'Report',
                                   enabled: !c.reported,
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.flag_outlined, size: 20),
-                                      const SizedBox(width: 12),
-                                      Text(c.reported ? 'Reported' : 'Report'),
-                                    ],
-                                  ),
                                 ),
                               ],
+                        child: Icon(
+                          Icons.more_horiz_rounded,
+                          size: 16,
+                          color: muted,
+                        ),
                       ),
                     ),
                   ],
@@ -2023,7 +2139,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
 
   Future<void> _reportComment(ReaderComment c) async {
     if (!await requireSignIn(context, reason: 'to report comments')) return;
-    if (!context.mounted) return;
+    if (!mounted) return; // was: if (!context.mounted) return;
     if (c.reported) {
       _snack('You already reported this comment');
       return;
@@ -2061,14 +2177,35 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     );
 
     if (reason == null || !mounted) return;
+
+    String? details;
+    if (reason == 'Other') {
+      details = await _askReportDetails();
+      if (details == null || !mounted) return;
+    }
+
     try {
-      await commentService.report(c.id, reason);
+      await commentService.report(c.id, reason, details: details);
       if (!mounted) return;
       setState(() => c.reported = true);
       _snack('Thanks, we will review this comment');
     } catch (e) {
       _snack('Could not send the report');
     }
+  }
+
+  /// Asks what the report is about, up to 50 characters.
+  /// Returns null if the sheet is closed without sending.
+  Future<String?> _askReportDetails() {
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => const _ReportDetailsSheet(),
+    );
   }
 
   // ---------- Comments bottom sheet ----------
@@ -2416,6 +2553,145 @@ class _MenuRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [Icon(icon, size: 20), const SizedBox(width: 12), Text(label)],
+    );
+  }
+}
+
+/// A slim menu row for comment actions: 36 px tall, small icon and text.
+PopupMenuItem<String> _compactMenuItem(
+  String value,
+  IconData icon,
+  String label, {
+  Color? color,
+  bool enabled = true,
+}) {
+  return PopupMenuItem<String>(
+    value: value,
+    height: 36,
+    enabled: enabled,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 8),
+        Text(label, style: TextStyle(fontSize: 13, color: color)),
+      ],
+    ),
+  );
+}
+
+/// The "Tell us more" sheet for comment reports. It owns its text controller,
+/// so the controller is disposed only after the sheet has left the screen.
+class _ReportDetailsSheet extends StatefulWidget {
+  const _ReportDetailsSheet();
+
+  @override
+  State<_ReportDetailsSheet> createState() => _ReportDetailsSheetState();
+}
+
+class _ReportDetailsSheetState extends State<_ReportDetailsSheet> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _controller.text.trim();
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide.none,
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        MediaQuery.of(context).viewInsets.bottom + 16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Tell us more',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'What is this comment about? Up to 50 characters.',
+            style: TextStyle(fontSize: 13, color: AppColors.secondaryText),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLength: 50,
+            cursorColor: AppColors.primary,
+            textCapitalization: TextCapitalization.sentences,
+            style: TextStyle(color: AppColors.primaryText, fontSize: 15),
+            decoration: InputDecoration(
+              hintText: 'e.g. Contains spam links',
+              hintStyle: TextStyle(color: AppColors.mutedText),
+              filled: true,
+              fillColor: AppColors.elevatedSurface,
+              border: border,
+              enabledBorder: border,
+              focusedBorder: border.copyWith(
+                borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+              ),
+              counterStyle: TextStyle(
+                fontSize: 11,
+                color: AppColors.secondaryText,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton(
+              onPressed: text.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, text),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.pureWhite,
+                disabledBackgroundColor: AppColors.elevatedSurface,
+                disabledForegroundColor: AppColors.mutedText,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                'Send report',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

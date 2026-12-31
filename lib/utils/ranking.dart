@@ -2,18 +2,39 @@ import 'dart:math';
 
 import '../models/story_model.dart';
 
-/// Shared "best to read" score, 0 to 1 (higher is shown first).
-/// 50% weekly reads (momentum), 30% total reads (popularity),
-/// 20% freshness (full bonus for 30 days, fading to 0 by 365 days).
-/// Reads use a log scale so one huge series can't hide the rest.
+int _newest(Story a, Story b) =>
+    (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000));
+
+/// Trending: trend score, then total reads, then newest.
+List<Story> sortByTrend(List<Story> stories) => [...stories]
+  ..sort((a, b) {
+    final byTrend = b.trendScore.compareTo(a.trendScore);
+    if (byTrend != 0) return byTrend;
+    final byReads = b.totalReads.compareTo(a.totalReads);
+    return byReads != 0 ? byReads : _newest(a, b);
+  });
+
+/// Popular: total reads, then trend score, then newest.
+List<Story> sortByPopular(List<Story> stories) => [...stories]
+  ..sort((a, b) {
+    final byReads = b.totalReads.compareTo(a.totalReads);
+    if (byReads != 0) return byReads;
+    final byTrend = b.trendScore.compareTo(a.trendScore);
+    return byTrend != 0 ? byTrend : _newest(a, b);
+  });
+
+/// Categories and You May Also Like.
+/// 50% trend score, 30% total reads, 20% freshness (full for 30 days,
+/// fading to 0 by 365 days). Log scale keeps one huge series from
+/// flattening the rest. Ties go to the newest series.
 List<Story> rankByScore(List<Story> stories) {
   if (stories.isEmpty) return stories;
 
   final now = DateTime.now();
 
-  final maxWeekly = stories.fold<int>(
+  final maxTrend = stories.fold<int>(
     0,
-    (m, s) => s.weeklyReads > m ? s.weeklyReads : m,
+    (m, s) => s.trendScore > m ? s.trendScore : m,
   );
   final maxTotal = stories.fold<int>(
     0,
@@ -33,10 +54,16 @@ List<Story> rankByScore(List<Story> stories) {
     return 1 - (days - 30) / (365 - 30);
   }
 
-  double score(Story s) =>
-      0.5 * logNorm(s.weeklyReads, maxWeekly) +
-      0.3 * logNorm(s.totalReads, maxTotal) +
-      0.2 * freshness(s);
+  final scores = <Story, double>{
+    for (final s in stories)
+      s:
+          0.5 * logNorm(s.trendScore, maxTrend) +
+          0.3 * logNorm(s.totalReads, maxTotal) +
+          0.2 * freshness(s),
+  };
 
-  return [...stories]..sort((a, b) => score(b).compareTo(score(a)));
+  return [...stories]..sort((a, b) {
+    final byScore = scores[b]!.compareTo(scores[a]!);
+    return byScore != 0 ? byScore : _newest(a, b);
+  });
 }
