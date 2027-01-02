@@ -315,11 +315,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refresh() async {
-    // Later: reload stories, rankings and progress from the server here.
     await Future.wait([
-      storyRepository.load(),
+      storyRepository.load().catchError(
+        (Object e) => debugPrint('Story refresh failed: $e'),
+      ),
       languageProgressRepository.load(),
-      libraryRepository.load(),
+      libraryRepository.load().catchError(
+        (Object e) => debugPrint('Library refresh failed: $e'),
+      ),
     ]);
     if (mounted) setState(() {});
   }

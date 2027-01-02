@@ -42,6 +42,8 @@ import '../widgets/shimmer.dart';
 import '../data/comment_service.dart';
 import '../utils/series_share.dart';
 import '../widgets/quote_card.dart';
+import '../screens/public_profile_screen.dart';
+import '../utils/screen_security.dart';
 
 // Dark reading themes only, so the end-of-chapter section stays readable.
 const List<({String name, Color bg, Color text})> _readerThemes = [
@@ -161,6 +163,21 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   }
 
   bool get _isLastChapter => widget.chapterNumber >= _totalChapters;
+
+  /// Synopsis of this episode in the reading language, empty if none.
+  String get _episodeSynopsis =>
+      widget.story.episodeAt(_language, widget.chapterNumber)?.synopsis ?? '';
+
+  /// Episode title in the reading language, or "Chapter N" if there is none.
+  String get _episodeTitle =>
+      widget.story.episodeAt(_language, widget.chapterNumber)?.title ??
+      '$_unit ${widget.chapterNumber}';
+
+  /// Episode title for [chapter] when the creator set one, otherwise "Chapter N" or "Episode N".
+  String _labelFor(int chapter) {
+    final t = widget.story.episodeAt(_language, chapter)?.title;
+    return (t == null || t.trim().isEmpty) ? '$_unit $chapter' : t.trim();
+  }
 
   double? _topInset;
   double? _bottomInset;
@@ -354,6 +371,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     readerFontRepository.addListener(_onFontChanged);
     _loadPrefs();
     WakelockPlus.enable();
+    ScreenSecurity.enable();
     _scrollController.addListener(_updateProgress);
     _zoomController.addListener(_onZoomChanged);
     _flingController = AnimationController.unbounded(vsync: this)
@@ -470,6 +488,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     WidgetsBinding.instance.removeObserver(this);
     readerFontRepository.removeListener(_onFontChanged);
     WakelockPlus.disable();
+    ScreenSecurity.disable();
     _saveResumePoint();
     _scrollController.removeListener(_updateProgress);
     _scrollController.dispose();
@@ -596,6 +615,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
             ScrollDirection.idle) {
       _streakCounted = true;
       streakRepository.recordRead();
+      _recordReadingDay();
     }
 
     if ((next - _scrollProgress).abs() < 0.001) return;
@@ -694,6 +714,15 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       );
     } catch (e) {
       debugPrint('Read not recorded: $e');
+    }
+  }
+
+  /// Counts today for the streak once the reader reaches 50% of an episode.
+  Future<void> _recordReadingDay() async {
+    try {
+      await Supabase.instance.client.rpc('record_reading_day');
+    } catch (e) {
+      debugPrint('Reading day not recorded: $e');
     }
   }
 
@@ -811,7 +840,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
     final card = QuoteCard(
       quote: text,
       storyTitle: widget.story.titleFor(_language),
-      chapterLabel: '$_unit ${widget.chapterNumber} · $_language',
+      chapterLabel: _labelFor(widget.chapterNumber),
       background: _readerTheme.bg,
       ink: _ink,
       fontFamily: readerFontRepository.familyFor(_language),
@@ -835,7 +864,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
   Future<void> _share() async {
     await shareSeries(
       widget.story.id,
-      'Reading ${widget.story.title}, $_unit ${widget.chapterNumber} on Novics',
+      'Reading ${widget.story.titleFor(_language)}, $_unit ${widget.chapterNumber} on Novics',
     );
   }
 
@@ -893,7 +922,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       await SharePlus.instance.share(
         ShareParams(
           text:
-              'Reading ${widget.story.title}, $_unit ${widget.chapterNumber} on Novics',
+              'Reading ${widget.story.titleFor(_language)}, ${_labelFor(widget.chapterNumber)} on Novics',
           files: [
             XFile.fromData(
               bytes,
@@ -1132,7 +1161,7 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                           ),
                         ),
                         Text(
-                          '$_unit ${widget.chapterNumber} · $_language',
+                          _episodeTitle,
                           style: TextStyle(
                             fontSize: 12,
                             color: accentColor,
@@ -1494,13 +1523,24 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    Text(
-                      widget.story.creatorName,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        decoration: TextDecoration.underline,
-                        color: _ink,
+                    GestureDetector(
+                      onTap: widget.story.creatorId == null
+                          ? null
+                          : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PublicProfileScreen(
+                                  creatorId: widget.story.creatorId!,
+                                ),
+                              ),
+                            ),
+                      child: Text(
+                        widget.story.creatorName,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          decoration: TextDecoration.underline,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 2),
@@ -1518,12 +1558,14 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
       ),
       const SizedBox(height: 16),
 
-      Text(
-        _isLastChapter
-            ? 'You have finished ${widget.story.title}! Thank you for reading.'
-            : '$_unit ${widget.chapterNumber} completed! Thank you for reading.',
-        style: TextStyle(fontSize: 15, height: 1.5, color: _ink),
-      ),
+      if (_episodeSynopsis.isNotEmpty) ...[
+        Text(
+          _episodeSynopsis,
+          style: TextStyle(fontSize: 15, height: 1.5, color: _ink),
+        ),
+        const SizedBox(height: 12),
+      ],
+
       const SizedBox(height: 12),
 
       // Next chapter card (not shown on the last chapter)
@@ -1768,7 +1810,6 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.all(12),
-          height: 100,
           width: double.infinity,
           child: Row(
             children: [
@@ -1799,8 +1840,10 @@ class _StoryReaderScreenState extends State<StoryReaderScreen>
                     const SizedBox(height: 4),
                     Text(
                       nextLocked
-                          ? '$_unit $nextChapter · Locked'
-                          : '$_unit $nextChapter',
+                          ? '${_labelFor(nextChapter)} · Locked'
+                          : _labelFor(nextChapter),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, color: _muted),
                     ),
                   ],

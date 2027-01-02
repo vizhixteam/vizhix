@@ -1,4 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../theme/app_text_styles.dart';
+import '../utils/snack.dart';
 
 class PublicProfile {
   final String creatorId;
@@ -59,6 +63,20 @@ class PublicProfileService {
     );
   }
 
+    /// Links the creator added to their profile, in the order they set.
+  Future<List<CreatorLink>> loadLinks(String creatorId) async {
+    final rows = await _db
+        .from('creator_links')
+        .select('label, url')
+        .eq('creator_id', creatorId)
+        .order('position');
+
+    return [
+      for (final r in rows)
+        CreatorLink(label: r['label'] as String, url: r['url'] as String),
+    ];
+  }
+
   /// Only approved series are returned, because of the series policy.
   Future<List<PublicSeries>> loadSeries(String creatorId) async {
     final rows = await _db
@@ -78,4 +96,10 @@ class PublicProfileService {
         ),
     ];
   }
+}
+class CreatorLink {
+  final String label;
+  final String url;
+
+  const CreatorLink({required this.label, required this.url});
 }

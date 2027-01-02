@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "185979630983",
+    "project_id": "novics-app",
+    "storage_bucket": "novics-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:185979630983:android:e843ded7a8ace066114f22",
+        "android_client_info": {
+          "package_name": "com.example.novics"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6AZZo2U3FkQzSbix_q4NziuTQKGJW-fQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

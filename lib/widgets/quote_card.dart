@@ -139,7 +139,7 @@ class QuoteCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       chapterLabel,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: muted),
                     ),

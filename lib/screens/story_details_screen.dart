@@ -67,6 +67,17 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
     if (mounted) setState(() {});
   }
 
+  String _episodeSubtitle(Story story, String language, int chapterNum) {
+    final date = _formatDate(story.releaseDate(chapterNum, language: language));
+    final freeIn = unlockRepository.freeInLabel(story, language, chapterNum);
+    return freeIn == null ? date : '$date • $freeIn';
+  }
+
+  bool _isRead(Story story, String language, int chapterNum) {
+    final p = languageProgressRepository.progressFor(story.id, language);
+    return p != null && chapterNum <= p.finishedChapters;
+  }
+
   // ...
   Widget _unlockLegend(Story story) {
     final textStyle = TextStyle(fontSize: 11, color: AppColors.secondaryText);
@@ -332,7 +343,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                 tooltip: 'Share',
                 onPressed: () => shareSeries(
                   story.id,
-                  'Read ${story.title} by ${story.creatorName} on Novics',
+                  'Read ${story.titleFor(language)} by ${story.creatorName} on Novics',
                 ),
               ),
             ],
@@ -554,7 +565,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            story.summary,
+                            story.synopsisFor(language),
                             maxLines: _isSynopsisExpanded ? 10 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -563,7 +574,7 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
                               height: 1.5,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 6),
                         ],
                       ),
                     ),
@@ -657,93 +668,93 @@ class _StoryDetailsScreenState extends State<StoryDetailsScreen> {
               final chapterNum = chapters[index];
               final bool isImageChapter = story.isImageChapter(chapterNum);
 
-              return InkWell(
-                onTap: () => _openChapter(chapterNum, isImageChapter, language),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
+              final isRead = _isRead(story, language, chapterNum);
+              return Opacity(
+                opacity: isRead ? 0.45 : 1,
+                child: InkWell(
+                  onTap: () =>
+                      _openChapter(chapterNum, isImageChapter, language),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
 
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.06),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.06),
+                        ),
                       ),
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      // Episode Thumbnail
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            AppImage(
-                              path: story.coverPath,
-                              width: 68,
-                              height: 54,
-                              cacheWidth: 200,
-                              compact: true,
-                            ),
-                            Container(
-                              width: 68,
-                              height: 54,
-                              color: Colors.black.withValues(alpha: 0.25),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      // Episode Title & Format Subtitle
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '$storyunit $chapterNum',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                    child: Row(
+                      children: [
+                        // Episode Thumbnail
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              AppImage(
+                                path:
+                                    story
+                                        .episodeAt(language, chapterNum)
+                                        ?.thumbnailPath ??
+                                    story.coverPath,
+                                width: 68,
+                                height: 54,
+                                cacheWidth: 200,
+                                compact: true,
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              unlockRepository.freeInLabel(
-                                    story,
-                                    language,
-                                    chapterNum,
-                                  ) ??
-                                  _formatDate(
-                                    story.releaseDate(
-                                      chapterNum,
-                                      language: language,
-                                    ),
-                                  ),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.secondaryText,
+                              Container(
+                                width: 68,
+                                height: 54,
+                                color: Colors.black.withValues(alpha: 0.25),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (unlockRepository.isLocked(
-                        story,
-                        language,
-                        chapterNum,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Icon(
-                            Icons.lock_outline_rounded,
-                            size: 16,
-                            color: AppColors.secondaryText,
+                            ],
                           ),
                         ),
-                      _episodeTrailing(story, language, chapterNum),
-                    ],
+                        const SizedBox(width: 14),
+                        // Episode Title & Format Subtitle
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                story.episodeAt(language, chapterNum)?.title ??
+                                    '$storyunit $chapterNum',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _episodeSubtitle(story, language, chapterNum),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.secondaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (unlockRepository.isLocked(
+                          story,
+                          language,
+                          chapterNum,
+                        ))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Icon(
+                              Icons.lock_outline_rounded,
+                              size: 16,
+                              color: AppColors.secondaryText,
+                            ),
+                          ),
+                        _episodeTrailing(story, language, chapterNum),
+                      ],
+                    ),
                   ),
                 ),
               );

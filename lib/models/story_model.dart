@@ -10,6 +10,7 @@ class Story {
   final String synopsis;
   final bool isComic;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
   final bool isOngoing; // true = still releasing (early access)
   final bool adsEnabled; // creator allows watch-an-ad unlocks
   final int totalReads;
@@ -29,6 +30,9 @@ class Story {
   /// Creator's titles in other languages, e.g. {'Tamil': 'சிவா'}.
   final Map<String, String> secondaryTitles;
 
+  /// Creator's synopses in other languages, e.g. {'Tamil': '...'}.
+  final Map<String, String> secondarySynopses;
+
   const Story({
     required this.id,
     required this.title,
@@ -44,11 +48,13 @@ class Story {
     required this.likes,
     required this.episodesByLanguage,
     this.isComic = false,
-    this.createdAt,
+    required this.createdAt,
+    required this.updatedAt,
     this.isOngoing = false,
     this.adsEnabled = true,
     this.secondaryTitles = const {},
-    this.creatorId,
+    this.secondarySynopses = const {},
+    required this.creatorId,
     this.trendScore = 0,
   });
 
@@ -77,13 +83,19 @@ class Story {
 
   /// The episode with this number in this language, or null.
   Episode? episodeAt(String language, int number) {
-    final list = episodesFor(language);
-    return number >= 1 && number <= list.length ? list[number - 1] : null;
+    for (final episode in episodesFor(language)) {
+      if (episode.number == number) return episode;
+    }
+    return null;
   }
 
   /// The title to show for a language: its secondary title if the creator
   /// gave one, otherwise the primary title.
   String titleFor(String language) => secondaryTitles[language] ?? title;
+
+  /// The synopsis to show for a language, falling back to the primary one.
+  String synopsisFor(String language) =>
+      secondarySynopses[language] ?? synopsis;
 
   /// When an episode was published. Falls back to the series creation date.
   DateTime releaseDate(int chapter, {String? language}) =>

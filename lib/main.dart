@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import 'data/library_repository.dart';
 import 'screens/main_screen.dart';
@@ -14,9 +15,17 @@ import 'data/reader_font_repository.dart';
 import 'data/unlock_repository.dart';
 import 'data/wallet_repository.dart';
 import 'data/subscription_repository.dart';
+import 'data/push_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: 'https://hhvfavabopyymtjsahrb.supabase.co',
+    publishableKey: 'sb_publishable_NXkgy6IecchqkQgtyzVILg_LL278Gco',
+  );
+
+  await Firebase.initializeApp();
+
   await Supabase.initialize(
     url: 'https://hhvfavabopyymtjsahrb.supabase.co',
     publishableKey: 'sb_publishable_NXkgy6IecchqkQgtyzVILg_LL278Gco',
@@ -38,6 +47,7 @@ Future<void> main() async {
     await walletRepository.refreshCoins();
     await ensureGuestSession();
     await subscriptionRepository.init();
+    pushService.init();
   } catch (e) {
     debugPrint(
       'Could not load stories: $e',
@@ -50,9 +60,6 @@ Future<void> main() async {
   ]);
 
   await MobileAds.instance.initialize();
-  await libraryRepository.load();
-  await streakRepository.load();
-  await languageRepository.load(storyRepository.all());
   await libraryRepository.load();
   await streakRepository.load();
   await languageRepository.load(storyRepository.all());

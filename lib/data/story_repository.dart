@@ -27,7 +27,7 @@ class StoryRepository extends ChangeNotifier {
       await db
           .from('series')
           .select(
-            'id, title, synopsis, is_comic, status, cover_path, creator_id, created_at',
+            'id, title, synopsis, is_comic, status, cover_path, creator_id, created_at, genres, subgenres, updated_at',
           )
           .order('created_at', ascending: false),
     );
@@ -54,14 +54,16 @@ class StoryRepository extends ChangeNotifier {
     final langRows = List<Map<String, dynamic>>.from(
       await db
           .from('series_languages')
-          .select('series_id, language')
+          .select('series_id, language, title, synopsis')
           .inFilter('series_id', ids),
     );
 
     final episodeRows = List<Map<String, dynamic>>.from(
       await db
           .from('episodes')
-          .select('series_id, language, number, title')
+          .select(
+            'series_id, language, number, title, synopsis, created_at, thumbnail_path',
+          )
           .inFilter('series_id', ids)
           .order('number'),
     );
@@ -86,11 +88,25 @@ class StoryRepository extends ChangeNotifier {
             'Unknown creator',
     };
 
+    // seriesId -> languages, and per-language titles and synopses.
+    // Empty values are skipped, so the primary title and synopsis are used instead.
     final languages = <String, List<String>>{};
+    final titlesById = <String, Map<String, String>>{};
+    final synopsesById = <String, Map<String, String>>{};
     for (final r in langRows) {
-      languages
-          .putIfAbsent(r['series_id'] as String, () => [])
-          .add(r['language'] as String);
+      final seriesId = r['series_id'] as String;
+      final language = r['language'] as String;
+      languages.putIfAbsent(seriesId, () => []).add(language);
+
+      final title = _clean(r['title']);
+      if (title != null) {
+        titlesById.putIfAbsent(seriesId, () => {})[language] = title;
+      }
+
+      final synopsis = _clean(r['synopsis']);
+      if (synopsis != null) {
+        synopsesById.putIfAbsent(seriesId, () => {})[language] = synopsis;
+      }
     }
 
     // Episodes have no publish date column yet, so they use the series creation date.
@@ -101,12 +117,18 @@ class StoryRepository extends ChangeNotifier {
             DateTime(2026, 1, 1),
     };
 
+    final isComicById = <String, bool>{
+      for (final s in seriesList)
+        s['id'] as String: (s['is_comic'] as bool?) ?? false,
+    };
+
     // seriesId -> language -> episodes
     final episodes = <String, Map<String, List<Episode>>>{};
     for (final r in episodeRows) {
       final seriesId = r['series_id'] as String;
       final language = r['language'] as String;
-      final number = r['number'] as int;
+      final number = (r['number'] as num).toInt();
+      final unit = (isComicById[seriesId] ?? false) ? 'Episode' : 'Chapter';
       episodes
           .putIfAbsent(seriesId, () => {})
           .putIfAbsent(language, () => [])
@@ -115,10 +137,20 @@ class StoryRepository extends ChangeNotifier {
               seriesId: seriesId,
               language: language,
               number: number,
-              title: (r['title'] as String?) ?? 'Episode $number',
-              publishedAt: createdAtById[seriesId]!,
+              title: _clean(r['title']) ?? '$unit $number',
+              synopsis: _clean(r['synopsis']),
+              thumbnailPath: _clean(r['thumbnail_path']),
+              publishedAt:
+                  DateTime.tryParse((r['created_at'] as String?) ?? '') ??
+                  createdAtById[seriesId]!,
             ),
           );
+    }
+
+    for (final byLanguage in episodes.values) {
+      for (final list in byLanguage.values) {
+        list.sort((a, b) => a.number.compareTo(b.number));
+      }
     }
 
     _stories = [
@@ -129,9 +161,17 @@ class StoryRepository extends ChangeNotifier {
           languages[s['id']] ?? const ['English'],
           episodes[s['id']] ?? const {},
           rankById[s['id']],
+          titlesById[s['id']] ?? const {},
+          synopsesById[s['id']] ?? const {},
         ),
     ];
     notifyListeners();
+  }
+
+  /// Trims text from the database. Returns null when it is empty.
+  String? _clean(Object? value) {
+    final text = (value as String?)?.trim();
+    return (text == null || text.isEmpty) ? null : text;
   }
 
   Story _toStory(
@@ -140,18 +180,23 @@ class StoryRepository extends ChangeNotifier {
     List<String> langs,
     Map<String, List<Episode>> eps,
     Map<String, dynamic>? rank,
+    Map<String, String> titles,
+    Map<String, String> synopses,
   ) {
     return Story(
       id: s['id'] as String,
       title: s['title'] as String,
-      genre: const [],
-      subgenre: const [],
+      genre: List<String>.from((s['genres'] as List?) ?? const []),
+      subgenre: List<String>.from((s['subgenres'] as List?) ?? const []),
       coverPath: (s['cover_path'] as String?) ?? '',
       creator: names[s['creator_id'] ?? ''] ?? 'Unknown creator',
       creatorId: s['creator_id'] as String?,
       synopsis: (s['synopsis'] as String?) ?? '',
+      secondaryTitles: titles,
+      secondarySynopses: synopses,
       isComic: (s['is_comic'] as bool?) ?? false,
       createdAt: DateTime.tryParse((s['created_at'] as String?) ?? ''),
+      updatedAt: DateTime.tryParse((s['updated_at'] as String?) ?? ''),
       isOngoing: s['status'] == 'ongoing',
       totalReads: (rank?['reads_total'] as num?)?.toInt() ?? 0,
       weeklyReads: (rank?['reads_7d'] as num?)?.toInt() ?? 0,

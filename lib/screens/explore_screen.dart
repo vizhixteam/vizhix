@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,8 +11,7 @@ import 'story_details_screen.dart';
 import 'story_list_screen.dart';
 import '../utils/count_format.dart';
 import '../data/story_repository.dart';
-
-import 'dart:async';
+import '../utils/story_search.dart';
 
 /// Tile colors for genres, assigned in order.
 const List<Color> _genrePalette = [
@@ -173,11 +174,7 @@ class ExploreScreenState extends State<ExploreScreen> {
   List<Story> get _results {
     final q = _query.toLowerCase();
     final matches = _stories.where((s) {
-      return s.title.toLowerCase().contains(q) ||
-          s.secondaryTitles.values.any((t) => t.toLowerCase().contains(q)) ||
-          s.genre.any((g) => g.toLowerCase().contains(q)) ||
-          s.subgenre.any((g) => g.toLowerCase().contains(q)) ||
-          s.creatorName.toLowerCase().contains(q);
+      return storyMatches(s, _query) || s.creatorName.toLowerCase().contains(q);
     }).toList();
 
     int tier(Story s) => s.title.toLowerCase().contains(q) ? 0 : 1;
@@ -297,7 +294,7 @@ class ExploreScreenState extends State<ExploreScreen> {
                       color: AppColors.primaryText,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Search titles, tags or creators',
+                      hintText: 'Search titles, creators, or genres...',
                       hintStyle: TextStyle(
                         fontSize: 13,
                         color: AppColors.mutedText,
